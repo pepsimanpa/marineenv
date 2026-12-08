@@ -13,6 +13,7 @@ using MarineEnvironment.Sources.Korea;
 using MarineEnvironment.Sources.Kodc;
 using MarineEnvironment.Sources.NetCdf;
 using MarineEnvironment.Sources.Shom;
+using MarineEnvironment.Sources.Vgg;
 
 namespace MarineEnvironment
 {
@@ -460,6 +461,10 @@ namespace MarineEnvironment
                 && option.Type != EnvironmentType.Tss
                 && option.Type != EnvironmentType.Turbidity)
                 throw new ArgumentException($"GOCI-II TSS source '{option.Id}' must use type Tss (legacy Turbidity is also accepted).", nameof(option));
+            if (option.Format == DataSourceFormat.VggRoughness && option.Type != EnvironmentType.SeabedRoughness)
+                throw new ArgumentException($"VGG roughness source '{option.Id}' must use type SeabedRoughness.", nameof(option));
+            if (option.Format == DataSourceFormat.VggRoughness && string.IsNullOrWhiteSpace(option.Variable))
+                throw new ArgumentException($"VGG roughness source '{option.Id}' requires the roughness variable name.", nameof(option));
             if (!string.IsNullOrWhiteSpace(option.SeabedMappingPath) && option.Format != DataSourceFormat.ShomSeabed)
                 throw new ArgumentException($"seabedMappingPath is currently supported only by ShomSeabed sources ('{option.Id}').", nameof(option));
 
@@ -500,6 +505,9 @@ namespace MarineEnvironment
                     break;
                 case DataSourceFormat.Goci2Tss:
                     source = new Goci2TssAggregateDataSource(option, resolvedPath);
+                    break;
+                case DataSourceFormat.VggRoughness:
+                    source = new VggRoughnessDataSource(option, resolvedPath);
                     break;
                 default:
                     throw new NotSupportedException($"Data format '{option.Format}' is not supported yet.");

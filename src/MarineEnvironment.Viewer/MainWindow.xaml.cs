@@ -37,7 +37,7 @@ namespace MarineEnvironment.Viewer
         /// </summary>
         /// <param name="s">이벤트를 발생시킨 UI 객체입니다.</param>
         /// <param name="e">버튼 클릭 이벤트 정보입니다.</param>
-        private void LoadConfig_Click(object s,RoutedEventArgs e){try{var p=ConfigPathTextBox.Text.Trim();if(string.IsNullOrWhiteSpace(p)){MessageBox.Show(this,"Select marineenvironment.json first.");return;}var r=_manager.Initialize(p);SourceListBox.ItemsSource=r.Sources;SourceListBox.SelectedItem=r.Sources.FirstOrDefault(x=>x.Status==SourceStatus.Ready)??r.Sources.FirstOrDefault();StatusText.Text=$"Configuration loaded. {r.Sources.Count} source(s), {r.Sources.Count(x=>x.Status==SourceStatus.Ready)} READY.";}catch(Exception ex){MessageBox.Show(this,ex.Message,"Configuration error",MessageBoxButton.OK,MessageBoxImage.Error);}}
+        private void LoadConfig_Click(object s,RoutedEventArgs e){try{var p=ConfigPathTextBox.Text.Trim();if(string.IsNullOrWhiteSpace(p)){MessageBox.Show(this,"Select marineenvironment.json first.");return;}var r=_manager.Initialize(p);SourceListBox.ItemsSource=r.Sources;SourceListBox.SelectedItem=r.Sources.FirstOrDefault(x=>x.Status==SourceStatus.Ready)??r.Sources.FirstOrDefault();RefreshAnalysisSources(r.Sources);StatusText.Text=$"Configuration loaded. {r.Sources.Count} source(s), {r.Sources.Count(x=>x.Status==SourceStatus.Ready)} READY.";}catch(Exception ex){MessageBox.Show(this,ex.Message,"Configuration error",MessageBoxButton.OK,MessageBoxImage.Error);}}
         private void SourceListBox_SelectionChanged(object s,SelectionChangedEventArgs e){_selectedSource=SourceListBox.SelectedItem as SourceState;if(_selectedSource==null){SelectedSourceStatusText.Text="";return;}var pointCloud=!string.IsNullOrWhiteSpace(_selectedSource.Message)&&(_selectedSource.Message.IndexOf("daily vector points",StringComparison.OrdinalIgnoreCase)>=0||_selectedSource.Message.IndexOf("paired bathymetry points",StringComparison.OrdinalIgnoreCase)>=0);var resolutionNote=_selectedSource.Type==EnvironmentType.Seabed?"\nResolution: vector polygons; Width/Height controls display rasterization.":pointCloud?"\nResolution: irregular source points; Width/Height controls display rasterization.":"\nResolution: Source Native is the default render mode for gridded sources.";SelectedSourceStatusText.Text=$"{_selectedSource.Type} / {_selectedSource.Status}"+(string.IsNullOrWhiteSpace(_selectedSource.Message)?"":$"\n{_selectedSource.Message}")+resolutionNote;}
         /// <summary>
         /// 선택한 데이터소스에 대해 영역 단위 Grid 조회를 수행하고 결과를 지도에 렌더링합니다.
@@ -119,6 +119,8 @@ namespace MarineEnvironment.Viewer
                 CellSizeKilometers = cellSizeKm,
                 ContactDensity = density,
                 Terrain = terrain,
+                TerrainSourceId = GetSelectedSourceId(TerrainSourceComboBox),
+                CellOverrides = _seabedGradeCellOverrides.Values.ToArray(),
                 DateTime = GetSelectedQueryDate()
             };
 
@@ -133,12 +135,12 @@ namespace MarineEnvironment.Viewer
                 DrawSeabedGradeSelection();
                 EmptyMapText.Visibility = Visibility.Collapsed;
                 MapTitleText.Text = $"{_currentGrid.SourceId} / {_currentGrid.Type} + Seabed Grade";
-                RangeText.Text = $"Selected area grade cells {result.GradeCount} | NoData {result.NoDataCount} | Density {result.ContactDensity} | Terrain {result.Terrain}";
+                RangeText.Text = $"Selected area grade cells {result.GradeCount} | NoData {result.NoDataCount} | Overrides {result.OverrideCellCount} | Density fallback {result.ContactDensity} | Terrain {(string.IsNullOrWhiteSpace(result.TerrainSourceId) ? result.Terrain.ToString() : result.TerrainSourceId)}";
                 ResolutionText.Text = result.GridMode == SeabedGradeGridMode.CellCount
                     ? $"Selected area {result.MinLatitude:0.#####}..{result.MaxLatitude:0.#####}, {result.MinLongitude:0.#####}..{result.MaxLongitude:0.#####} | Analysis cells {result.Columns} x {result.Rows} | source fallback by config priority"
                     : $"Selected area | Requested cell size {result.RequestedCellSizeKilometers:0.###} km → {result.Columns} x {result.Rows} | source fallback by config priority";
                 PointResultsPanel.Visibility = Visibility.Collapsed;
-                StatusText.Text = $"Calculated seabed grade only inside the selected area: {result.GradeCount} grade cell(s), {result.NoDataCount} NoData.";
+                StatusText.Text = $"Calculated seabed grade inside the selected area: {result.GradeCount} grade cell(s), {result.NoDataCount} NoData, {result.OverrideCellCount} override cell(s).";
             }
             catch (Exception ex)
             {

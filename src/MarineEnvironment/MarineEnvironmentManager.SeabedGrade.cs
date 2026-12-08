@@ -12,9 +12,12 @@ namespace MarineEnvironment
     {
         /// <summary>
         /// Splits the requested rectangle into analysis cells and calculates one seabed grade
-        /// per cell center. READY seabed sources are tried in ascending config priority;
-        /// the first source with a mapped operational seabed value wins for that cell.
-        /// Normal point-query APIs remain independent and return every available source.
+        /// per cell center. READY seabed sources are tried in ascending config priority.
+        ///
+        /// Effective per-cell inputs use this precedence:
+        /// operator cell override -> configured VGG/roughness source -> query fallback Terrain,
+        /// and operator ContactDensity -> query fallback ContactDensity.
+        /// A SeabedMaterial override bypasses source sediment mapping only for that cell.
         /// </summary>
         public SeabedGradeGridResult QuerySeabedGradeGrid(SeabedGradeGridQuery query)
         {
@@ -41,14 +44,31 @@ namespace MarineEnvironment
                         _seabedMappings, StringComparer.OrdinalIgnoreCase);
                 }
 
-                if (sources.Length == 0)
+                ResolveAnalysisGrid(query, out var columns, out var rows);
+                var overrides = BuildOverrideMap(query, columns, rows);
+
+                IEnvironmentDataSource? terrainSource = null;
+                if (!string.IsNullOrWhiteSpace(query.TerrainSourceId))
+                {
+                    terrainSource = GetReadySource(query.TerrainSourceId!);
+                    if (terrainSource.Type != EnvironmentType.SeabedRoughness)
+                    {
+                        throw new ArgumentException(
+                            $"Terrain source '{query.TerrainSourceId}' is {terrainSource.Type}, not SeabedRoughness.",
+                            nameof(query));
+                    }
+                }
+
+                if (sources.Length == 0 && !overrides.Values.Any(x => x.SeabedMaterial.HasValue))
                     throw new InvalidOperationException("No READY seabed source is configured.");
 
-                ResolveAnalysisGrid(query, out var columns, out var rows);
-                var cells = new SeabedGradeCell[checked(columns * rows)];
                 var dLat = (query.MaxLatitude - query.MinLatitude) / rows;
                 var dLon = (query.MaxLongitude - query.MinLongitude) / columns;
+                var terrainGrid = terrainSource == null
+                    ? null
+                    : QueryTerrainGrid(terrainSource, query, columns, rows, dLat, dLon);
 
+                var cells = new SeabedGradeCell[checked(columns * rows)];
                 for (var row = 0; row < rows; row++)
                 {
                     var cellMaxLat = query.MaxLatitude - (row * dLat);
@@ -61,11 +81,34 @@ namespace MarineEnvironment
                         var cellMaxLon = cellMinLon + dLon;
                         var centerLon = (cellMinLon + cellMaxLon) / 2.0;
 
+                        overrides.TryGetValue((row, column), out var cellOverride);
+
+                        var contactDensity = cellOverride?.ContactDensity ?? query.ContactDensity;
+                        var terrain = query.Terrain;
+                        var terrainSourceId = (string?)null;
+
+                        if (terrainGrid != null
+                            && TryReadTerrain(terrainGrid, centerLat, centerLon, out var terrainFromSource))
+                        {
+                            terrain = terrainFromSource;
+                            terrainSourceId = query.TerrainSourceId;
+                        }
+
+                        if (cellOverride?.Terrain.HasValue == true)
+                        {
+                            terrain = cellOverride.Terrain.Value;
+                            terrainSourceId = "OPERATOR_OVERRIDE";
+                        }
+
                         cells[(row * columns) + column] = CalculateSeabedGradeCell(
                             row, column,
                             cellMinLat, cellMaxLat, cellMinLon, cellMaxLon,
                             centerLat, centerLon,
-                            query, sources, mappings);
+                            query, sources, mappings,
+                            cellOverride,
+                            contactDensity,
+                            terrain,
+                            terrainSourceId);
                     }
                 }
 
@@ -82,6 +125,7 @@ namespace MarineEnvironment
                         ? query.CellSizeKilometers : null,
                     ContactDensity = query.ContactDensity,
                     Terrain = query.Terrain,
+                    TerrainSourceId = query.TerrainSourceId,
                     Cells = cells
                 };
             }
@@ -93,8 +137,71 @@ namespace MarineEnvironment
             double centerLat, double centerLon,
             SeabedGradeGridQuery query,
             IReadOnlyList<SeabedSourceCandidate> sources,
-            IReadOnlyDictionary<string, SeabedMappingLookup> mappings)
+            IReadOnlyDictionary<string, SeabedMappingLookup> mappings,
+            SeabedGradeCellOverride? cellOverride,
+            int contactDensity,
+            SeabedTerrain terrain,
+            string? terrainSourceId)
         {
+            if (cellOverride?.SeabedMaterial.HasValue == true)
+            {
+                if (!SeabedGradeCatalog.TryResolveMaterial(
+                    cellOverride.SeabedMaterial.Value,
+                    out var overrideSeabed,
+                    out var overrideMud,
+                    out var overrideSand,
+                    out var overrideBurial,
+                    out var overrideClassification))
+                {
+                    return EmptyCell(
+                        row, column, minLat, maxLat, minLon, maxLon, centerLat, centerLon,
+                        contactDensity, terrain, terrainSourceId, cellOverride,
+                        "Operator seabed material override is invalid.");
+                }
+
+                if (!SeabedGradeCatalog.TryCalculate(
+                    overrideSeabed, overrideMud, overrideSand, overrideBurial,
+                    terrain, contactDensity,
+                    out var overrideGrade, out var overrideGradeIndex, out var overrideBucket))
+                {
+                    return EmptyCell(
+                        row, column, minLat, maxLat, minLon, maxLon, centerLat, centerLon,
+                        contactDensity, terrain, terrainSourceId, cellOverride,
+                        "Operator seabed material override does not match the grade table.");
+                }
+
+                return new SeabedGradeCell
+                {
+                    Row = row,
+                    Column = column,
+                    MinLatitude = minLat,
+                    MaxLatitude = maxLat,
+                    MinLongitude = minLon,
+                    MaxLongitude = maxLon,
+                    CenterLatitude = centerLat,
+                    CenterLongitude = centerLon,
+                    SourceId = "OPERATOR_OVERRIDE",
+                    SourcePriority = 0,
+                    SourceCode = ((int)cellOverride.SeabedMaterial.Value).ToString(
+                        System.Globalization.CultureInfo.InvariantCulture),
+                    SourceClassification = overrideClassification,
+                    MappingTableId = "OPERATOR_SEABED_MATERIAL_V1",
+                    Seabed = overrideSeabed,
+                    MudPercent = overrideMud,
+                    SandPercent = overrideSand,
+                    BurialRatePercent = overrideBurial,
+                    ContactDensity = contactDensity,
+                    Terrain = terrain,
+                    TerrainSourceId = terrainSourceId,
+                    IsContactDensityOverride = cellOverride.ContactDensity.HasValue,
+                    IsTerrainOverride = cellOverride.Terrain.HasValue,
+                    IsSeabedOverride = true,
+                    Grade = overrideGrade,
+                    GradeIndex = overrideGradeIndex,
+                    GradeBucket = overrideBucket
+                };
+            }
+
             foreach (var candidate in sources)
             {
                 var sourceValue = candidate.Source.Query(new EnvironmentQuery
@@ -144,17 +251,16 @@ namespace MarineEnvironment
                 }
                 else
                 {
-                    // A raw polygon without an operational mapping cannot participate in
-                    // the grade table; try the next configured seabed layer.
                     continue;
                 }
 
                 if (!SeabedGradeCatalog.TryCalculate(
-                    seabed, mud, sand, burial, query.Terrain, query.ContactDensity,
+                    seabed, mud, sand, burial, terrain, contactDensity,
                     out var grade, out var gradeIndex, out var bucket))
                 {
-                    return EmptyCell(row, column, minLat, maxLat, minLon, maxLon,
-                        centerLat, centerLon, query,
+                    return EmptyCell(
+                        row, column, minLat, maxLat, minLon, maxLon, centerLat, centerLon,
+                        contactDensity, terrain, terrainSourceId, cellOverride,
                         $"Mapped seabed from {candidate.Source.Id} does not match the grade table.");
                 }
 
@@ -177,23 +283,33 @@ namespace MarineEnvironment
                     MudPercent = mud,
                     SandPercent = sand,
                     BurialRatePercent = burial,
-                    ContactDensity = query.ContactDensity,
-                    Terrain = query.Terrain,
+                    ContactDensity = contactDensity,
+                    Terrain = terrain,
+                    TerrainSourceId = terrainSourceId,
+                    IsContactDensityOverride = cellOverride?.ContactDensity.HasValue == true,
+                    IsTerrainOverride = cellOverride?.Terrain.HasValue == true,
+                    IsSeabedOverride = false,
                     Grade = grade,
                     GradeIndex = gradeIndex,
                     GradeBucket = bucket
                 };
             }
 
-            return EmptyCell(row, column, minLat, maxLat, minLon, maxLon,
-                centerLat, centerLon, query, "No configured seabed source has data at the cell center.");
+            return EmptyCell(
+                row, column, minLat, maxLat, minLon, maxLon, centerLat, centerLon,
+                contactDensity, terrain, terrainSourceId, cellOverride,
+                "No configured seabed source has data at the cell center.");
         }
 
         private static SeabedGradeCell EmptyCell(
             int row, int column,
             double minLat, double maxLat, double minLon, double maxLon,
             double centerLat, double centerLon,
-            SeabedGradeGridQuery query, string reason)
+            int contactDensity,
+            SeabedTerrain terrain,
+            string? terrainSourceId,
+            SeabedGradeCellOverride? cellOverride,
+            string reason)
         {
             return new SeabedGradeCell
             {
@@ -205,10 +321,139 @@ namespace MarineEnvironment
                 MaxLongitude = maxLon,
                 CenterLatitude = centerLat,
                 CenterLongitude = centerLon,
-                ContactDensity = query.ContactDensity,
-                Terrain = query.Terrain,
+                ContactDensity = contactDensity,
+                Terrain = terrain,
+                TerrainSourceId = terrainSourceId,
+                IsContactDensityOverride = cellOverride?.ContactDensity.HasValue == true,
+                IsTerrainOverride = cellOverride?.Terrain.HasValue == true,
+                IsSeabedOverride = cellOverride?.SeabedMaterial.HasValue == true,
                 NoDataReason = reason
             };
+        }
+
+        private static GridResult QueryTerrainGrid(
+            IEnvironmentDataSource terrainSource,
+            SeabedGradeGridQuery query,
+            int columns,
+            int rows,
+            double dLat,
+            double dLon)
+        {
+            var minLat = query.MinLatitude + (dLat / 2.0);
+            var maxLat = query.MaxLatitude - (dLat / 2.0);
+            var minLon = query.MinLongitude + (dLon / 2.0);
+            var maxLon = query.MaxLongitude - (dLon / 2.0);
+
+            ExpandDegenerateRange(ref minLat, ref maxLat, dLat);
+            ExpandDegenerateRange(ref minLon, ref maxLon, dLon);
+
+            return terrainSource.QueryGrid(new GridQuery
+            {
+                MinLatitude = minLat,
+                MaxLatitude = maxLat,
+                MinLongitude = minLon,
+                MaxLongitude = maxLon,
+                DateTime = query.DateTime,
+                Width = Math.Max(2, columns),
+                Height = Math.Max(2, rows),
+                Sampling = query.Sampling,
+                ResolutionMode = GridResolutionMode.Custom
+            });
+        }
+
+        private static void ExpandDegenerateRange(ref double min, ref double max, double cellSpan)
+        {
+            if (max > min)
+                return;
+
+            var center = (min + max) / 2.0;
+            var epsilon = Math.Max(1e-9, Math.Abs(cellSpan) * 1e-6);
+            min = center - epsilon;
+            max = center + epsilon;
+        }
+
+        private static bool TryReadTerrain(
+            GridResult terrainGrid,
+            double latitude,
+            double longitude,
+            out SeabedTerrain terrain)
+        {
+            terrain = SeabedTerrain.Flat;
+            if (terrainGrid.Values.Length == 0
+                || terrainGrid.Latitudes.Length == 0
+                || terrainGrid.Longitudes.Length == 0)
+            {
+                return false;
+            }
+
+            var row = FindNearestCoordinateIndex(terrainGrid.Latitudes, latitude);
+            var column = FindNearestCoordinateIndex(terrainGrid.Longitudes, longitude);
+            var index = (row * terrainGrid.Width) + column;
+            if ((uint)index >= (uint)terrainGrid.Values.Length)
+                return false;
+
+            var value = terrainGrid.Values[index];
+            if (!value.HasValue || double.IsNaN(value.Value) || double.IsInfinity(value.Value))
+                return false;
+
+            var rounded = (int)Math.Round(value.Value);
+            switch (rounded)
+            {
+                case 1: terrain = SeabedTerrain.Flat; return true;
+                case 2: terrain = SeabedTerrain.Normal; return true;
+                case 3: terrain = SeabedTerrain.Rough; return true;
+                default: return false;
+            }
+        }
+
+        private static int FindNearestCoordinateIndex(double[] values, double target)
+        {
+            var bestIndex = 0;
+            var bestDistance = double.PositiveInfinity;
+            for (var i = 0; i < values.Length; i++)
+            {
+                var distance = Math.Abs(values[i] - target);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+            return bestIndex;
+        }
+
+        private static Dictionary<(int Row, int Column), SeabedGradeCellOverride> BuildOverrideMap(
+            SeabedGradeGridQuery query,
+            int columns,
+            int rows)
+        {
+            var map = new Dictionary<(int Row, int Column), SeabedGradeCellOverride>();
+            foreach (var item in query.CellOverrides ?? Array.Empty<SeabedGradeCellOverride>())
+            {
+                if ((uint)item.Row >= (uint)rows || (uint)item.Column >= (uint)columns)
+                    throw new ArgumentOutOfRangeException(
+                        nameof(query.CellOverrides),
+                        $"Cell override ({item.Row}, {item.Column}) is outside the {rows} x {columns} analysis grid.");
+                if (item.ContactDensity.HasValue
+                    && (item.ContactDensity.Value < 1 || item.ContactDensity.Value > 3))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(query.CellOverrides),
+                        $"Cell override ({item.Row}, {item.Column}) ContactDensity must be 1, 2, or 3.");
+                }
+                if (item.Terrain.HasValue && !Enum.IsDefined(typeof(SeabedTerrain), item.Terrain.Value))
+                    throw new ArgumentOutOfRangeException(nameof(query.CellOverrides), "Cell override Terrain is invalid.");
+                if (item.SeabedMaterial.HasValue
+                    && !Enum.IsDefined(typeof(OperationalSeabedMaterial), item.SeabedMaterial.Value))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(query.CellOverrides), "Cell override SeabedMaterial is invalid.");
+                }
+                if (!map.TryAdd((item.Row, item.Column), item))
+                    throw new ArgumentException(
+                        $"Duplicate cell override for ({item.Row}, {item.Column}).",
+                        nameof(query.CellOverrides));
+            }
+            return map;
         }
 
         private static void ResolveAnalysisGrid(
@@ -251,8 +496,11 @@ namespace MarineEnvironment
             if (query.GridMode == SeabedGradeGridMode.CellSizeKilometers
                 && (query.CellSizeKilometers <= 0 || double.IsNaN(query.CellSizeKilometers)
                     || double.IsInfinity(query.CellSizeKilometers)))
-                throw new ArgumentOutOfRangeException(nameof(query.CellSizeKilometers),
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(query.CellSizeKilometers),
                     "CellSizeKilometers must be a positive finite value.");
+            }
         }
 
         private static double HaversineKilometers(double lat1, double lon1, double lat2, double lon2)

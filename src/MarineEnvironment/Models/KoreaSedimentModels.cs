@@ -85,41 +85,31 @@ namespace MarineEnvironment.Models
 
         private static readonly KoreaSedimentDefinition[] Definitions =
         {
-            // Hard bottoms / gravel grouped operationally as rock (no invented mud/sand split).
-            D(1, "R", "Rocky Bottom", "암반", "암반", null, null, 0),
-            D(2, "G", "Gravel", "암반/자갈", "암반", null, null, 0),
-            D(3, "sG", "Sandy Gravel", "암반/자갈", "암반", null, null, 0),
-            D(4, "msG", "Muddy Sandy Gravel", "암반/자갈", "암반", null, null, 0),
-            D(5, "mG", "Muddy Gravel", "암반/자갈", "암반", null, null, 0),
+            // Raw catalog order (1..22) is preserved for TryGet(index) compatibility.
+            // Operational values follow the Python reference SEDI_IDX_KOREA.
 
-            // Sand source classes retain their original/primary meaning, but the project-derived
-            // operational seabed scale starts at 50/50. No derived 0/100 category is emitted.
-            D(6, "S", "Sand", "모래", "뻘·모래 반반", 50, 50, 5),
-            D(7, "(g)S", "Slightly Gravelly Sand", "모래", "뻘·모래 반반", 50, 50, 5),
-            D(8, "gS", "Gravelly Sand", "모래", "뻘·모래 반반", 50, 50, 5),
-
-            // The agreed scheme has no 30% mud / 70% sand category. These
-            // sand-major mixed types use the operational 50/50 category.
-            D(9, "cS", "Clayey Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),
-            D(10, "zS", "Silty Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),
-            D(11, "mS", "Muddy Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),
-            D(12, "(g)mS", "Slightly Gravelly Muddy Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),
-            D(13, "gmS", "Gravelly Muddy Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),
-
-            // Mud-dominant mixed types. Fractions are project conventions,
-            // not source-measured constituent percentages.
-            D(14, "sM", "Sandy Mud", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 35),
-            D(15, "(g)sM", "Slightly Gravelly Sandy Mud", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 35),
-            D(16, "sZ", "Sandy Silt", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 35),
-            D(17, "gM", "Gravelly Mud", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 35),
-
-            D(18, "(g)M", "Slightly Gravelly Mud", "뻘", "뻘 우세 혼합", 80, 20, 65),
-            D(19, "Z", "Silt", "뻘", "뻘 우세 혼합", 80, 20, 65),
-            D(20, "M", "Mud", "뻘", "뻘 우세 혼합", 80, 20, 65),
-
-            // Clay-major class as explicitly agreed (including sandy clay).
-            D(21, "sC", "Sandy Clay", "뻘", "뻘", 100, 0, 85),
-            D(22, "C", "Clay", "뻘", "뻘", 100, 0, 85)
+            D(1, "R", "Rocky Bottom", "암반", "암반", null, null, 0),                         // 6
+            D(2, "G", "Gravel", "암반/자갈", "암반", null, null, 0),                        // 6
+            D(3, "sG", "Sandy Gravel", "암반/자갈", "암반", null, null, 0),                  // 6
+            D(4, "msG", "Muddy Sandy Gravel", "암반/자갈", "암반", null, null, 0),           // 6
+            D(5, "mG", "Muddy Gravel", "암반/자갈", "암반", null, null, 0),                  // 6
+            D(6, "S", "Sand", "모래", "뻘·모래 반반", 50, 50, 5),                           // 1
+            D(7, "(g)S", "Slightly Gravelly Sand", "모래", "뻘·모래 반반", 50, 50, 5),       // 1
+            D(8, "gS", "Gravelly Sand", "암반/자갈", "암반", null, null, 0),                 // 6
+            D(9, "cS", "Clayey Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),            // 1
+            D(10, "zS", "Silty Sand", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),            // 1
+            D(11, "mS", "Muddy Sand", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 35),          // 3
+            D(12, "(g)mS", "Slightly Gravelly Muddy Sand", "뻘 우세 혼합", "뻘 우세 혼합", 70, 30, 15), // 2
+            D(13, "gmS", "Gravelly Muddy Sand", "암반/자갈", "암반", null, null, 0),          // 6
+            D(14, "sM", "Sandy Mud", "뻘 우세 혼합", "뻘 우세 혼합", 80, 20, 65),            // 4
+            D(15, "(g)sM", "Slightly Gravelly Sandy Mud", "뻘 우세 혼합", "뻘 우세 혼합", 80, 20, 65), // 4
+            D(16, "sZ", "Sandy Silt", "뻘·모래 혼합", "뻘·모래 반반", 50, 50, 5),            // 1
+            D(17, "gM", "Gravelly Mud", "암반/자갈", "암반", null, null, 0),                 // 6
+            D(18, "(g)M", "Slightly Gravelly Mud", "암반/자갈", "암반", null, null, 0),      // 6
+            D(19, "Z", "Silt", "뻘", "뻘·모래 반반", 50, 50, 5),                            // 1
+            D(20, "M", "Mud", "뻘", "뻘", 100, 0, 85),                                     // 5
+            D(21, "sC", "Sandy Clay", "뻘", "뻘·모래 반반", 50, 50, 5),                     // 1
+            D(22, "C", "Clay", "뻘", "뻘·모래 반반", 50, 50, 5)                            // 1
         };
 
         private static readonly Dictionary<string, KoreaSedimentDefinition> ByCode = BuildByCode();

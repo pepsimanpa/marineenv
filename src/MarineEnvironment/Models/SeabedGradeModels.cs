@@ -18,6 +18,30 @@ namespace MarineEnvironment.Models
         CellSizeKilometers
     }
 
+    /// <summary>
+    /// Operational six-class seabed input used by the grade table.
+    /// Numeric values intentionally match the Python Sedi_BR_Idx convention.
+    /// </summary>
+    public enum OperationalSeabedMaterial
+    {
+        MudSand50_50 = 1,
+        MudSand70_30A = 2,
+        MudSand70_30B = 3,
+        MudSand80_20 = 4,
+        Mud100 = 5,
+        Rock = 6
+    }
+
+    /// <summary>Optional operator override for one seabed-grade analysis cell.</summary>
+    public sealed class SeabedGradeCellOverride
+    {
+        public int Row { get; init; }
+        public int Column { get; init; }
+        public int? ContactDensity { get; init; }
+        public SeabedTerrain? Terrain { get; init; }
+        public OperationalSeabedMaterial? SeabedMaterial { get; init; }
+    }
+
     public sealed class SeabedGradeGridQuery
     {
         public double MinLatitude { get; init; }
@@ -33,8 +57,21 @@ namespace MarineEnvironment.Models
         /// <summary>Operational contact-density level. Valid values are 1, 2, 3.</summary>
         public int ContactDensity { get; init; } = 1;
 
-        /// <summary>User-supplied seabed terrain category. Default is Flat.</summary>
+        /// <summary>Fallback seabed terrain category when no VGG source/cell override is used.</summary>
         public SeabedTerrain Terrain { get; init; } = SeabedTerrain.Flat;
+
+        /// <summary>
+        /// Optional READY SeabedRoughness source (normally VGG_ROUGHNESS). When supplied,
+        /// its per-cell terrain class is used before the fallback Terrain value.
+        /// </summary>
+        public string? TerrainSourceId { get; init; }
+
+        /// <summary>
+        /// Per-cell operational overrides. A populated property overrides only that property;
+        /// other properties continue to use DB/VGG/default values.
+        /// </summary>
+        public IReadOnlyList<SeabedGradeCellOverride> CellOverrides { get; init; }
+            = Array.Empty<SeabedGradeCellOverride>();
 
         public DateTime? DateTime { get; init; }
         public SpatialSampling Sampling { get; init; } = SpatialSampling.Nearest;
@@ -65,6 +102,11 @@ namespace MarineEnvironment.Models
 
         public int ContactDensity { get; init; }
         public SeabedTerrain Terrain { get; init; }
+        public string? TerrainSourceId { get; init; }
+
+        public bool IsContactDensityOverride { get; init; }
+        public bool IsTerrainOverride { get; init; }
+        public bool IsSeabedOverride { get; init; }
 
         public string? Grade { get; init; }
         public int? GradeIndex { get; init; }
@@ -88,10 +130,13 @@ namespace MarineEnvironment.Models
         public double? RequestedCellSizeKilometers { get; init; }
         public int ContactDensity { get; init; }
         public SeabedTerrain Terrain { get; init; }
+        public string? TerrainSourceId { get; init; }
         public IReadOnlyList<SeabedGradeCell> Cells { get; init; } = Array.Empty<SeabedGradeCell>();
 
         public int GradeCount => Cells.Count(x => x.HasGrade);
         public int NoDataCount => Cells.Count - GradeCount;
+        public int OverrideCellCount => Cells.Count(x =>
+            x.IsContactDensityOverride || x.IsTerrainOverride || x.IsSeabedOverride);
 
         public SeabedGradeCell GetCell(int row, int column)
         {
@@ -137,6 +182,8 @@ namespace MarineEnvironment.Models
                 ["requestedCellSizeKilometers"] = RequestedCellSizeKilometers,
                 ["contactDensity"] = ContactDensity,
                 ["terrain"] = Terrain.ToString(),
+                ["terrainSourceId"] = TerrainSourceId,
+                ["overrideCellCount"] = OverrideCellCount,
                 ["gradeCount"] = GradeCount,
                 ["noDataCount"] = NoDataCount,
                 ["sourceSelection"] = "Lowest configured priority with available mapped seabed value"
@@ -163,6 +210,58 @@ namespace MarineEnvironment.Models
 
     public static class SeabedGradeCatalog
     {
+        /// <summary>Resolves the six operational material presets used by the legacy/Python grade table.</summary>
+        public static bool TryResolveMaterial(
+            OperationalSeabedMaterial material,
+            out string seabed,
+            out double? mudPercent,
+            out double? sandPercent,
+            out double burialRatePercent,
+            out string classification)
+        {
+            seabed = string.Empty;
+            mudPercent = null;
+            sandPercent = null;
+            burialRatePercent = 0.0;
+            classification = material.ToString();
+
+            switch (material)
+            {
+                case OperationalSeabedMaterial.MudSand50_50:
+                    seabed = "뻘·모래 반반";
+                    mudPercent = 50; sandPercent = 50; burialRatePercent = 5;
+                    classification = "뻘·모래 반반 (50/50)";
+                    return true;
+                case OperationalSeabedMaterial.MudSand70_30A:
+                    seabed = "뻘 우세 혼합";
+                    mudPercent = 70; sandPercent = 30; burialRatePercent = 15;
+                    classification = "뻘 우세 70/30 (A)";
+                    return true;
+                case OperationalSeabedMaterial.MudSand70_30B:
+                    seabed = "뻘 우세 혼합";
+                    mudPercent = 70; sandPercent = 30; burialRatePercent = 35;
+                    classification = "뻘 우세 70/30 (B)";
+                    return true;
+                case OperationalSeabedMaterial.MudSand80_20:
+                    seabed = "뻘 우세 혼합";
+                    mudPercent = 80; sandPercent = 20; burialRatePercent = 65;
+                    classification = "뻘·모래 80/20";
+                    return true;
+                case OperationalSeabedMaterial.Mud100:
+                    seabed = "뻘";
+                    mudPercent = 100; sandPercent = 0; burialRatePercent = 85;
+                    classification = "뻘 100/0";
+                    return true;
+                case OperationalSeabedMaterial.Rock:
+                    seabed = "암반";
+                    mudPercent = 0; sandPercent = 0; burialRatePercent = 0;
+                    classification = "암반";
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         public static bool TryCalculate(
             string seabed,
             double? mudPercent,

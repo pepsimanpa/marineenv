@@ -198,6 +198,7 @@ namespace MarineEnvironment.Sources.Fes2014
             var validLatIndices = geometry.LatitudeIndices.Where(x => x.HasValue).Select(x => x!.Value).ToArray();
             var validLonIndices = geometry.LongitudeIndices.Where(x => x.HasValue).Select(x => x!.Value).ToArray();
             var values = new double?[geometry.Width * geometry.Height];
+            var directions = new double?[values.Length];
 
             if (validLatIndices.Length == 0 || validLonIndices.Length == 0)
             {
@@ -210,6 +211,7 @@ namespace MarineEnvironment.Sources.Fes2014
                     Latitudes = geometry.Latitudes,
                     Longitudes = geometry.Longitudes,
                     Values = values,
+                    Directions = directions,
                     Unit = "m/s",
                     DateTime = when,
                     Variable = "FES2014a harmonic current speed",
@@ -281,7 +283,11 @@ namespace MarineEnvironment.Sources.Fes2014
                 var u = uSum[index] / 100.0;
                 var v = vSum[index] / 100.0;
                 var speed = Math.Sqrt((u * u) + (v * v));
+                var direction = speed < 1e-12
+                    ? 0.0
+                    : (Math.Atan2(u, v) * 180.0 / Math.PI + 360.0) % 360.0;
                 values[index] = speed;
+                directions[index] = direction;
                 minimum = !minimum.HasValue ? speed : Math.Min(minimum.Value, speed);
                 maximum = !maximum.HasValue ? speed : Math.Max(maximum.Value, speed);
             }
@@ -299,6 +305,7 @@ namespace MarineEnvironment.Sources.Fes2014
                 Latitudes = geometry.Latitudes,
                 Longitudes = geometry.Longitudes,
                 Values = values,
+                Directions = directions,
                 Unit = "m/s",
                 DateTime = when,
                 Variable = "FES2014a harmonic current speed",

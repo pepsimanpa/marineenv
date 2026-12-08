@@ -36,6 +36,8 @@ namespace MarineEnvironment.Models
         /// representative TSS source value; turbidity is exposed separately as a derived result.
         /// </summary>
         Goci2Tss,
+        /// <summary>VGG seafloor roughness grid classified into Flat/Normal/Rough terrain.</summary>
+        VggRoughness,
         /// <summary>Independent Korean deposit polygon source; raw codes are case-sensitive.</summary>
         KoreaSediment
     }

@@ -1,6 +1,6 @@
 {
   "id": "SHOM_OPERATIONAL_V1",
-  "description": "User-defined operational seabed and burial-rate mapping derived from SHOM typelem codes. The project-derived non-rock seabed scale starts at 50/50; raw SHOM classifications are preserved separately.",
+  "description": "User-defined operational seabed and burial-rate mapping aligned with the Python reference SEDI_IDX_GLOBAL. Raw SHOM classifications are preserved separately.",
   "rules": [
     {
       "shomCodes": [
@@ -39,48 +39,27 @@
     },
     {
       "shomCodes": [
+        "NFNoP"
+      ],
+      "shomOriginalClassification": "Polymetallic Nodules",
+      "primaryClassification": "기타 단단한 저질",
+      "seabed": "암반",
+      "burialRatePercent": 0
+    },
+    {
+      "shomCodes": [
         "NFS",
         "NFSC",
-        "NFSG"
-      ],
-      "shomOriginalClassification": "Sand 계열",
-      "primaryClassification": "모래",
-      "seabed": "뻘·모래 반반",
-      "mudPercent": 50,
-      "sandPercent": 50,
-      "burialRatePercent": 5
-    },
-    {
-      "shomCodes": [
+        "NFSG",
         "NFSF",
         "NFSFC",
-        "NFSFG"
-      ],
-      "shomOriginalClassification": "Fine Sand 계열",
-      "primaryClassification": "모래",
-      "seabed": "뻘·모래 반반",
-      "mudPercent": 50,
-      "sandPercent": 50,
-      "burialRatePercent": 5
-    },
-    {
-      "shomCodes": [
+        "NFSFG",
         "NFSV",
-        "NFSSi"
-      ],
-      "shomOriginalClassification": "Muddy Sand / Sand-Silt",
-      "primaryClassification": "뻘·모래 혼합",
-      "seabed": "뻘·모래 반반",
-      "mudPercent": 50,
-      "sandPercent": 50,
-      "burialRatePercent": 5
-    },
-    {
-      "shomCodes": [
+        "NFSSi",
         "NFSFV",
         "NFSFSi"
       ],
-      "shomOriginalClassification": "Muddy Fine Sand / Fine Sand-Silt",
+      "shomOriginalClassification": "Sand / Fine Sand / Muddy Sand 계열",
       "primaryClassification": "뻘·모래 혼합",
       "seabed": "뻘·모래 반반",
       "mudPercent": 50,
@@ -101,6 +80,7 @@
     },
     {
       "shomCodes": [
+        "NFSGVg",
         "NFVC",
         "NFVG",
         "NFVSG",
@@ -117,9 +97,10 @@
     {
       "shomCodes": [
         "NFV",
-        "NFSi"
+        "NFSi",
+        "NFSiA"
       ],
-      "shomOriginalClassification": "Mud / Silt",
+      "shomOriginalClassification": "Mud / Silt / Clayey Silt",
       "primaryClassification": "뻘",
       "seabed": "뻘 우세 혼합",
       "mudPercent": 80,
@@ -128,26 +109,16 @@
     },
     {
       "shomCodes": [
-        "NFSiA",
+        "NFSA",
         "NFASi",
         "NFA"
       ],
-      "shomOriginalClassification": "Clayey Silt / Silty Clay / Clay",
+      "shomOriginalClassification": "Sandy Clay / Silty Clay / Clay",
       "primaryClassification": "뻘",
       "seabed": "뻘",
       "mudPercent": 100,
       "sandPercent": 0,
       "burialRatePercent": 85
-    },
-    {
-      "shomCodes": [
-        "NFCo",
-        "NFNoP"
-      ],
-      "shomOriginalClassification": "Coral / Polymetallic Nodules",
-      "primaryClassification": "기타 단단한 저질",
-      "seabed": "암반",
-      "burialRatePercent": 0
     }
   ]
 }
