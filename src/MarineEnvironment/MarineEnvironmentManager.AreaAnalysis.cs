@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using MarineEnvironment.Models;
+using MarineEnvironment.Sources;
 
 namespace MarineEnvironment
 {
@@ -29,6 +30,7 @@ namespace MarineEnvironment
                 double? averageDepth = null;
                 var bathymetrySampleCount = 0;
                 AreaCurrentSummary? averageCurrent = null;
+                IReadOnlyList<SoundSpeedProfilePoint> meanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
 
                 if (!string.IsNullOrWhiteSpace(query.BathymetrySourceId))
                 {
@@ -54,6 +56,28 @@ namespace MarineEnvironment
                     averageCurrent = CalculateAverageCurrent(grid);
                 }
 
+                if (!string.IsNullOrWhiteSpace(query.TemperatureSourceId)
+                    && !string.IsNullOrWhiteSpace(query.SalinitySourceId))
+                {
+                    var temperature = GetReadySource(query.TemperatureSourceId!);
+                    var salinity = GetReadySource(query.SalinitySourceId!);
+
+                    if (temperature.Type != EnvironmentType.Temperature)
+                        throw new ArgumentException(
+                            $"Area temperature source '{query.TemperatureSourceId}' is {temperature.Type}, not Temperature.",
+                            nameof(query));
+                    if (salinity.Type != EnvironmentType.Salinity)
+                        throw new ArgumentException(
+                            $"Area salinity source '{query.SalinitySourceId}' is {salinity.Type}, not Salinity.",
+                            nameof(query));
+
+                    meanSoundSpeedProfile = CalculateMeanSoundSpeedProfile(
+                        query,
+                        temperature,
+                        salinity,
+                        averageDepth);
+                }
+
                 return new AreaEnvironmentResult
                 {
                     MinLatitude = query.MinLatitude,
@@ -64,9 +88,111 @@ namespace MarineEnvironment
                     BathymetrySourceId = query.BathymetrySourceId,
                     AverageDepthMeters = averageDepth,
                     BathymetrySampleCount = bathymetrySampleCount,
-                    AverageCurrent = averageCurrent
+                    AverageCurrent = averageCurrent,
+                    TemperatureSourceId = query.TemperatureSourceId,
+                    SalinitySourceId = query.SalinitySourceId,
+                    MeanSoundSpeedProfile = meanSoundSpeedProfile
                 };
             }
+        }
+
+        private static IReadOnlyList<SoundSpeedProfilePoint> CalculateMeanSoundSpeedProfile(
+            AreaEnvironmentQuery query,
+            IEnvironmentDataSource temperature,
+            IEnvironmentDataSource salinity,
+            double? averageDepthMeters)
+        {
+            if (!(temperature is IDepthAxisDataSource temperatureDepthSource))
+                throw new InvalidOperationException(
+                    $"Temperature source '{temperature.Id}' does not expose a depth axis required for mean SSP.");
+            if (!(salinity is IDepthAxisDataSource salinityDepthSource))
+                throw new InvalidOperationException(
+                    $"Salinity source '{salinity.Id}' does not expose a depth axis required for mean SSP.");
+
+            var temperatureDepths = temperatureDepthSource.GetDepthLevels(query.DateTime);
+            var salinityDepths = salinityDepthSource.GetDepthLevels(query.DateTime);
+            var commonDepths = MatchDepthLevels(temperatureDepths, salinityDepths);
+            if (commonDepths.Count == 0)
+                throw new InvalidOperationException(
+                    $"Temperature source '{temperature.Id}' and salinity source '{salinity.Id}' have no matching depth levels.");
+
+            var profile = new List<SoundSpeedProfilePoint>();
+            foreach (var depth in commonDepths)
+            {
+                var positiveDepth = Math.Abs(depth);
+                if (averageDepthMeters.HasValue && positiveDepth > averageDepthMeters.Value)
+                    continue;
+
+                var temperatureGrid = temperature.QueryGrid(BuildAreaGridQuery(query, depth));
+                var salinityGrid = salinity.QueryGrid(BuildAreaGridQuery(query, depth));
+                if (temperatureGrid.Values.Length != salinityGrid.Values.Length)
+                    throw new InvalidOperationException(
+                        "Temperature and salinity area grids have different raster lengths.");
+
+                var sum = 0.0;
+                var count = 0;
+                for (var i = 0; i < temperatureGrid.Values.Length; i++)
+                {
+                    var temperatureValue = temperatureGrid.Values[i];
+                    var salinityValue = salinityGrid.Values[i];
+                    if (!temperatureValue.HasValue || !salinityValue.HasValue)
+                        continue;
+
+                    var t = temperatureValue.Value;
+                    var s = salinityValue.Value;
+                    if (double.IsNaN(t) || double.IsInfinity(t)
+                        || double.IsNaN(s) || double.IsInfinity(s))
+                    {
+                        continue;
+                    }
+
+                    var soundSpeed = CalculateSoundSpeed(t, s, positiveDepth);
+                    if (double.IsNaN(soundSpeed) || double.IsInfinity(soundSpeed))
+                        continue;
+
+                    sum += soundSpeed;
+                    count++;
+                }
+
+                if (count > 0)
+                    profile.Add(new SoundSpeedProfilePoint(positiveDepth, sum / count));
+            }
+
+            return profile;
+        }
+
+        private static IReadOnlyList<double> MatchDepthLevels(
+            IReadOnlyList<double> temperatureDepths,
+            IReadOnlyList<double> salinityDepths)
+        {
+            const double toleranceMeters = 1e-6;
+            var result = new List<double>();
+            foreach (var temperatureDepth in temperatureDepths)
+            {
+                var positiveTemperatureDepth = Math.Abs(temperatureDepth);
+                for (var i = 0; i < salinityDepths.Count; i++)
+                {
+                    if (Math.Abs(positiveTemperatureDepth - Math.Abs(salinityDepths[i])) <= toleranceMeters)
+                    {
+                        result.Add(temperatureDepth);
+                        break;
+                    }
+                }
+            }
+
+            result.Sort((a, b) => Math.Abs(a).CompareTo(Math.Abs(b)));
+            return result;
+        }
+
+        private static double CalculateSoundSpeed(double temperatureCelsius, double salinity, double depthMeters)
+        {
+            var t = temperatureCelsius;
+            return 1449.2
+                + (4.6 * t)
+                - (0.055 * t * t)
+                + (0.00029 * t * t * t)
+                + ((1.34 - (0.01 * t)) * (salinity - 35.0))
+                + (0.016 * depthMeters);
         }
 
         private static GridQuery BuildAreaGridQuery(AreaEnvironmentQuery query, double? depth)
@@ -208,10 +334,17 @@ namespace MarineEnvironment
             if (cellCount > 1_000_000)
                 throw new ArgumentOutOfRangeException(nameof(query), "Area analysis is limited to 1,000,000 raster cells.");
 
+            var hasTemperature = !string.IsNullOrWhiteSpace(query.TemperatureSourceId);
+            var hasSalinity = !string.IsNullOrWhiteSpace(query.SalinitySourceId);
+            if (hasTemperature != hasSalinity)
+                throw new ArgumentException(
+                    "TemperatureSourceId and SalinitySourceId must be supplied together for mean SSP.",
+                    nameof(query));
+
             if (string.IsNullOrWhiteSpace(query.BathymetrySourceId)
                 && string.IsNullOrWhiteSpace(query.CurrentSourceId)
-                && string.IsNullOrWhiteSpace(query.TemperatureSourceId)
-                && string.IsNullOrWhiteSpace(query.SalinitySourceId))
+                && !hasTemperature
+                && !hasSalinity)
             {
                 throw new ArgumentException("At least one area-analysis source id is required.", nameof(query));
             }
