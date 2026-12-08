@@ -1,0 +1,49 @@
+name: python-delivery
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-python-delivery:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 5 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '5.0.408'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Build source-free Python delivery
+        run: python python/build_package.py
+
+      - name: Write build information
+        shell: powershell
+        run: |
+          @"
+          MarineEnvironment Python SDK Delivery
+          SDK Version: 0.2.0
+          Commit: $env:GITHUB_SHA
+          Branch: $env:GITHUB_REF_NAME
+          Run: $env:GITHUB_RUN_NUMBER
+          Built: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss K")
+          DB: not included
+          NetCDF native runtime: not included unless separately approved/deployed
+          "@ | Set-Content -Path "deliver\BUILD_INFO.txt" -Encoding UTF8
+
+      - name: Upload Python delivery artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: marineenvironment-python-sdk-0.2.0-${{ github.run_number }}
+          path: deliver/
+          if-no-files-found: error
+          retention-days: 14
