@@ -45,5 +45,25 @@ python python\examples\03_query_all_point.py
 - `09_source_lifecycle.py` - LoadSource / ReloadSource / UnloadSource
 - `10_analyze_operation_area.py` - AnalyzeArea: 작전구역 평균 수심/조류/SSP
 - `11_seabed_cell_override.py` - 셀별 저질/거침도/접촉물 밀도 override
+- `12_compare_legacy_results.py` - 기존 Python 저장 CSV와 DLL 평균수심/조류/SSP/해저등급 비교
 
 `with MarineEnvironment() as env:` 블록이 끝나면 Dispose가 자동 호출됩니다.
+
+
+## 기존 Python 결과와 비교
+
+기존 GUI에서 결과 저장 후 생성된 폴더를 첫 번째 인수로 지정합니다.
+
+```powershell
+python python\examples\12_compare_legacy_results.py `
+  "D:\\legacy-results" `
+  --config ".\config\marineenvironment.json" `
+  --when 2026-09-17T12:00:00
+```
+
+기본 source id는 국내 비교 기준입니다. 전역 DB와 비교할 때는
+`--bathymetry-source`, `--current-source`, `--temperature-source`,
+`--salinity-source`, `--terrain-source`를 해당 설정의 source id로 바꿉니다.
+
+결과는 콘솔 요약과 함께 기본적으로
+`<legacy-results>\dll_comparison_report.json`에 저장됩니다.
