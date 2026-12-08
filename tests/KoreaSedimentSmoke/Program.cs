@@ -284,12 +284,13 @@ namespace KoreaSedimentSmoke
                     (X: 132.4, Y: 39.0),
                     (X: 132.6, Y: 39.0),
                     (X: 132.8, Y: 39.0),
-                    (X: 133.0, Y: 39.0)
+                    (X: 133.0, Y: 39.0),
+                    (X: 133.2, Y: 39.0)
                 };
                 WriteShapefile(
                     shomRefPath,
                     "typelem",
-                    new[] { "NFSGV", "NFVC", "NFSiA", "NFSA", "NFNoP", "NFCo" },
+                    new[] { "NFSGV", "NFVC", "NFSiA", "NFSA", "NFNoP", "NFCo", "NFSGVg" },
                     shomRefOrigins);
                 var shomRefState = manager.LoadSource(new DataSourceOption
                 {
@@ -323,6 +324,7 @@ namespace KoreaSedimentSmoke
                 });
                 Check(nfco.SourceValue != null && nfco.DerivedValues.Count == 0,
                     "NFCo is not present in Python SEDI_IDX_GLOBAL and must remain unmapped.");
+                CheckShomDerived(manager, "SHOM_PYTHON_REFERENCE", shomRefOrigins[6], 70, 30, 35, "NFSGVg / Idx3");
 
                 // Cell-size mode resolves dimensions inside the DLL.
                 var cellSizeGrid = manager.QuerySeabedGradeGrid(new SeabedGradeGridQuery
