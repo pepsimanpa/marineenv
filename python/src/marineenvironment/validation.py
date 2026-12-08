@@ -95,7 +95,7 @@ def load_legacy_results(directory: str | Path) -> LegacyResults:
     current_path = root / "avg_current.csv"
     grade_path = root / "seafloor_grade.csv"
 
-    missing = [str(path) for path in (ssp_path, current_path, grade_path) if not path.is_file()]
+    missing = [str(path) for path in (ssp_path, grade_path) if not path.is_file()]
     if missing:
         raise FileNotFoundError("Legacy result file(s) not found:\n  " + "\n  ".join(missing))
 
@@ -121,16 +121,19 @@ def load_legacy_results(directory: str | Path) -> LegacyResults:
             if math.isfinite(depth) and math.isfinite(speed):
                 ssp.append((depth, speed))
 
-    with current_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.reader(handle)
-        header = next(reader, None)
-        if header != ["u_mean", "v_mean"]:
-            raise ValueError(f"Unexpected avg_current.csv header: {header!r}")
-        row = next(reader, None)
-        if row is None or len(row) < 2:
-            raise ValueError("avg_current.csv does not contain the mean vector row.")
-        eastward = _finite_or_none(row[0])
-        northward = _finite_or_none(row[1])
+    eastward: float | None = None
+    northward: float | None = None
+    if current_path.is_file():
+        with current_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.reader(handle)
+            header = next(reader, None)
+            if header != ["u_mean", "v_mean"]:
+                raise ValueError(f"Unexpected avg_current.csv header: {header!r}")
+            row = next(reader, None)
+            if row is None or len(row) < 2:
+                raise ValueError("avg_current.csv does not contain the mean vector row.")
+            eastward = _finite_or_none(row[0])
+            northward = _finite_or_none(row[1])
 
     with grade_path.open("r", encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.reader(handle))
@@ -203,6 +206,7 @@ def _compare_ssp(
     dll_profile: list[dict[str, Any]],
     depth_tolerance_meters: float,
 ) -> dict[str, Any]:
+    legacy_points = list(legacy)
     dll_points = [
         (
             float(item["depth_meters"]),
@@ -215,7 +219,7 @@ def _compare_ssp(
     missing_legacy_depths: list[float] = []
     used_dll: set[int] = set()
 
-    for legacy_depth, legacy_speed in legacy:
+    for legacy_depth, legacy_speed in legacy_points:
         best_index = None
         best_distance = math.inf
         for index, (dll_depth, _) in enumerate(dll_points):
@@ -242,7 +246,7 @@ def _compare_ssp(
 
     differences = [item["absolute_difference"] for item in matches]
     return {
-        "legacy_layer_count": len(list(legacy)) if not isinstance(legacy, list) else len(legacy),
+        "legacy_layer_count": len(legacy_points),
         "dll_layer_count": len(dll_points),
         "matched_layer_count": len(matches),
         "missing_legacy_depths": missing_legacy_depths,
