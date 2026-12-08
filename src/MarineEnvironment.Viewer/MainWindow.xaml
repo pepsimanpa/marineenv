@@ -71,6 +71,47 @@
                         <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Max Lon"/>
                         <TextBox x:Name="GradeMaxLonTextBox" Grid.Row="3" Grid.Column="1" Margin="0,2"/>
                     </Grid>
+
+                    <Separator Margin="0,10,0,10"/>
+                    <TextBlock Text="Operation Area Analysis" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Uses the same selected analysis rectangle above. Blank override fields keep DLL-calculated DB values." TextWrapping="Wrap" Foreground="#57606A" FontSize="11" Margin="0,0,0,6"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Bathymetry"/>
+                        <ComboBox x:Name="AreaBathymetrySourceComboBox" Grid.Row="0" Grid.Column="1" Margin="0,2" DisplayMemberPath="Label"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Current"/>
+                        <ComboBox x:Name="AreaCurrentSourceComboBox" Grid.Row="1" Grid.Column="1" Margin="0,2" DisplayMemberPath="Label"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Temperature"/>
+                        <ComboBox x:Name="AreaTemperatureSourceComboBox" Grid.Row="2" Grid.Column="1" Margin="0,2" DisplayMemberPath="Label"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Salinity"/>
+                        <ComboBox x:Name="AreaSalinitySourceComboBox" Grid.Row="3" Grid.Column="1" Margin="0,2" DisplayMemberPath="Label"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Text="Width"/>
+                        <TextBox x:Name="AreaWidthTextBox" Grid.Row="4" Grid.Column="1" Margin="0,2" Text="120"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" VerticalAlignment="Center" Text="Height"/>
+                        <TextBox x:Name="AreaHeightTextBox" Grid.Row="5" Grid.Column="1" Margin="0,2" Text="80"/>
+                    </Grid>
+                    <TextBlock Text="Operator Overrides" FontWeight="SemiBold" Margin="0,8,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Avg Depth (m)"/>
+                        <TextBox x:Name="AreaDepthOverrideTextBox" Grid.Row="0" Grid.Column="1" Margin="0,2" ToolTip="Blank = DB-calculated average depth"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Current (m/s)"/>
+                        <TextBox x:Name="AreaCurrentSpeedOverrideTextBox" Grid.Row="1" Grid.Column="1" Margin="0,2" ToolTip="Blank = DB-calculated vector mean"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Direction (deg)"/>
+                        <TextBox x:Name="AreaCurrentDirectionOverrideTextBox" Grid.Row="2" Grid.Column="1" Margin="0,2" ToolTip="Toward direction, clockwise from true north"/>
+                    </Grid>
+                    <TextBlock Text="SSP Override (depth,soundSpeed per line)" FontSize="11" Margin="0,6,0,2"/>
+                    <TextBox x:Name="AreaSspOverrideTextBox" Height="70" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,4">
+                        <Button x:Name="AnalyzeAreaButton" Padding="10,6" Click="AnalyzeArea_Click" FontWeight="SemiBold">Analyze Area</Button>
+                        <Button Margin="6,0,0,0" Padding="10,6" Click="ResetAreaOverrides_Click">Clear Overrides</Button>
+                    </StackPanel>
+                    <TextBox x:Name="AreaAnalysisResultTextBox" Height="170" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11"/>
+
+                    <Separator Margin="0,10,0,10"/>
+                    <TextBlock Text="Seabed Grade Inputs" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="105"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
@@ -91,13 +132,55 @@
                             <ComboBoxItem Content="2"/>
                             <ComboBoxItem Content="3"/>
                         </ComboBox>
-                        <TextBlock Grid.Row="5" Grid.Column="0" VerticalAlignment="Center" Text="Terrain"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" VerticalAlignment="Center" Text="Terrain Fallback"/>
                         <ComboBox x:Name="SeabedTerrainComboBox" Grid.Row="5" Grid.Column="1" Margin="0,3" SelectedIndex="0">
                             <ComboBoxItem Content="Flat"/>
                             <ComboBoxItem Content="Normal"/>
                             <ComboBoxItem Content="Rough"/>
                         </ComboBox>
                     </Grid>
+                    <TextBlock Text="Terrain Source (optional VGG)" FontSize="11" Margin="0,6,0,2"/>
+                    <ComboBox x:Name="TerrainSourceComboBox" DisplayMemberPath="Label" Margin="0,0,0,6"/>
+
+                    <TextBlock Text="Cell Override (zero-based row/column)" FontWeight="SemiBold" Margin="0,6,0,4"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="65"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Text="Row"/>
+                        <TextBox x:Name="OverrideRowTextBox" Grid.Row="0" Grid.Column="1" Margin="0,2" Text="0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Text="Column"/>
+                        <TextBox x:Name="OverrideColumnTextBox" Grid.Row="1" Grid.Column="1" Margin="0,2" Text="0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Text="Density"/>
+                        <ComboBox x:Name="OverrideDensityComboBox" Grid.Row="2" Grid.Column="1" Margin="0,2" SelectedIndex="0">
+                            <ComboBoxItem Content="(no override)"/>
+                            <ComboBoxItem Content="1"/>
+                            <ComboBoxItem Content="2"/>
+                            <ComboBoxItem Content="3"/>
+                        </ComboBox>
+                        <TextBlock Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Text="Terrain"/>
+                        <ComboBox x:Name="OverrideTerrainComboBox" Grid.Row="3" Grid.Column="1" Margin="0,2" SelectedIndex="0">
+                            <ComboBoxItem Content="(no override)"/>
+                            <ComboBoxItem Content="Flat"/>
+                            <ComboBoxItem Content="Normal"/>
+                            <ComboBoxItem Content="Rough"/>
+                        </ComboBox>
+                        <TextBlock Grid.Row="4" Grid.Column="0" VerticalAlignment="Center" Text="Seabed"/>
+                        <ComboBox x:Name="OverrideSeabedComboBox" Grid.Row="4" Grid.Column="1" Margin="0,2" SelectedIndex="0">
+                            <ComboBoxItem Content="(no override)"/>
+                            <ComboBoxItem Content="1 - 50/50"/>
+                            <ComboBoxItem Content="2 - 70/30(A)"/>
+                            <ComboBoxItem Content="3 - 70/30(B)"/>
+                            <ComboBoxItem Content="4 - 80/20"/>
+                            <ComboBoxItem Content="5 - Mud 100/0"/>
+                            <ComboBoxItem Content="6 - Rock"/>
+                        </ComboBox>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,5,0,2">
+                        <Button Padding="9,5" Click="AddOrUpdateSeabedOverride_Click">Add / Update</Button>
+                        <Button Margin="6,0,0,0" Padding="9,5" Click="ClearSeabedOverrides_Click">Clear All</Button>
+                    </StackPanel>
+                    <TextBlock x:Name="SeabedOverrideStatusText" Text="Cell overrides: none" Foreground="#57606A" FontSize="11" TextWrapping="Wrap"/>
+
                     <Button x:Name="CalculateSeabedGradeButton" Margin="0,12,0,0" Padding="12,8" Click="CalculateSeabedGrade_Click" FontWeight="SemiBold">Calculate Seabed Grade</Button>
                 </StackPanel></ScrollViewer>
             </Border>
