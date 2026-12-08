@@ -63,6 +63,9 @@ namespace MarineEnvironment.Viewer
             GradeMaxLatTextBox.Text = string.Empty;
             GradeMinLonTextBox.Text = string.Empty;
             GradeMaxLonTextBox.Text = string.Empty;
+            ClearSeabedGradeOverrides();
+            AreaAnalysisResultTextBox.Clear();
+            _currentAreaEnvironmentResult = null;
             SelectSeabedGradeAreaButton.Content = "Select Area on Map";
             SeabedGradeAreaStatusText.Text = "No analysis area selected.";
             MapViewport.Cursor = Cursors.Arrow;
