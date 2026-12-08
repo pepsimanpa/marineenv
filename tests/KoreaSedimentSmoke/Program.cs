@@ -20,21 +20,21 @@ namespace KoreaSedimentSmoke
             ("mG", "Muddy Gravel", null, null, 0),
             ("S", "Sand", 50, 50, 5),
             ("(g)S", "Slightly Gravelly Sand", 50, 50, 5),
-            ("gS", "Gravelly Sand", 50, 50, 5),
+            ("gS", "Gravelly Sand", null, null, 0),
             ("cS", "Clayey Sand", 50, 50, 5),
             ("zS", "Silty Sand", 50, 50, 5),
-            ("mS", "Muddy Sand", 50, 50, 5),
-            ("(g)mS", "Slightly Gravelly Muddy Sand", 50, 50, 5),
-            ("gmS", "Gravelly Muddy Sand", 50, 50, 5),
-            ("sM", "Sandy Mud", 70, 30, 35),
-            ("(g)sM", "Slightly Gravelly Sandy Mud", 70, 30, 35),
-            ("sZ", "Sandy Silt", 70, 30, 35),
-            ("gM", "Gravelly Mud", 70, 30, 35),
-            ("(g)M", "Slightly Gravelly Mud", 80, 20, 65),
-            ("Z", "Silt", 80, 20, 65),
-            ("M", "Mud", 80, 20, 65),
-            ("sC", "Sandy Clay", 100, 0, 85),
-            ("C", "Clay", 100, 0, 85)
+            ("mS", "Muddy Sand", 70, 30, 35),
+            ("(g)mS", "Slightly Gravelly Muddy Sand", 70, 30, 15),
+            ("gmS", "Gravelly Muddy Sand", null, null, 0),
+            ("sM", "Sandy Mud", 80, 20, 65),
+            ("(g)sM", "Slightly Gravelly Sandy Mud", 80, 20, 65),
+            ("sZ", "Sandy Silt", 50, 50, 5),
+            ("gM", "Gravelly Mud", null, null, 0),
+            ("(g)M", "Slightly Gravelly Mud", null, null, 0),
+            ("Z", "Silt", 50, 50, 5),
+            ("M", "Mud", 100, 0, 85),
+            ("sC", "Sandy Clay", 50, 50, 5),
+            ("C", "Clay", 50, 50, 5)
         };
 
         public static void Main()
@@ -44,6 +44,7 @@ namespace KoreaSedimentSmoke
             try
             {
                 CheckCatalog();
+                CheckPythonReferenceCalculators();
                 var locations = Enumerable.Range(0, Expected.Length)
                     .Select(i => (X: 124.0 + (i % 11) * 0.2,
                                   Y: 33.0 + (i / 11) * 0.2))
@@ -89,10 +90,10 @@ namespace KoreaSedimentSmoke
                         "Original code metadata mismatch " + expected.Code);
                 }
 
-                // Distinguish case-sensitive Folk codes mS (5%) and sM (35%).
-                Check(KoreaSedimentCatalog.TryGet("mS", out var mS) && mS.BurialRatePercent == 5,
+                // Distinguish case-sensitive Python operational codes mS (70/30B) and sM (80/20).
+                Check(KoreaSedimentCatalog.TryGet("mS", out var mS) && mS.BurialRatePercent == 35,
                     "mS code case sensitivity");
-                Check(KoreaSedimentCatalog.TryGet("sM", out var sM) && sM.BurialRatePercent == 35,
+                Check(KoreaSedimentCatalog.TryGet("sM", out var sM) && sM.BurialRatePercent == 65,
                     "sM code case sensitivity");
                 Check(!KoreaSedimentCatalog.TryGet("ms", out _),
                     "Do not match non-existent ambiguous lowercase code");
@@ -116,8 +117,8 @@ namespace KoreaSedimentSmoke
                     new EnvironmentQuery { Latitude = 33.15, Longitude = 123.50 }).SourceValue;
                 Check(missing == null, "No polygon should mean no domestic data, not global fallback");
 
-                // Two independent sources at one coordinate: Korean muddy sand
-                // 50/50, 5%; SHOM rock, 0%. Neither result overrides the other.
+                // Two independent sources at one coordinate: Python mS = Sedi_BR_Idx 3,
+                // represented as 70/30(B), 35%; SHOM rock, 0%. Neither result overrides the other.
                 const int overlapIndex = 10; // mS
                 var overlap = locations[overlapIndex];
                 var shomPath = Path.Combine(dir, "mock_shom");
@@ -151,7 +152,7 @@ namespace KoreaSedimentSmoke
                 Check(both.SourceValues.Any(x => x.Value is SeabedValue s && s.Code == "NFRoche"),
                     "SHOM raw NFRoche missing");
                 Check(both.DerivedValues.Any(x => x.SourceId == "KOREA_SMOKE"
-                    && x.Value is KoreaSedimentDerivedValue k && k.BurialRatePercent == 5),
+                    && x.Value is KoreaSedimentDerivedValue k && k.BurialRatePercent == 35),
                     "Domestic burial mapping missing or overridden");
                 Check(both.DerivedValues.Any(x => x.SourceId == "SHOM_SMOKE"
                     && x.Value is SeabedDerivedValue s && s.BurialRatePercent == 0),
@@ -170,7 +171,7 @@ namespace KoreaSedimentSmoke
                 Check(gradeOverlap.SourceId == "KOREA_SMOKE",
                     "Priority fallback should prefer Korean sediment over SHOM.");
                 Check(gradeOverlap.SourcePriority == 10, "Korean grade priority should be 10.");
-                Check(gradeOverlap.Grade == "A1", "Flat + density 1 + 50/50 should be A1.");
+                Check(gradeOverlap.Grade == "B1", "Python mS (Idx 3) + Flat + density 1 should be B1.");
 
                 // User inputs apply uniformly to the analysis cells.
                 var gradeRough = manager.QuerySeabedGradeGrid(new SeabedGradeGridQuery
@@ -184,7 +185,35 @@ namespace KoreaSedimentSmoke
                     ContactDensity = 3,
                     Terrain = SeabedTerrain.Rough
                 }).GetCell(0, 0);
-                Check(gradeRough.Grade == "C3", "Rough + density 3 + 50/50 should be C3.");
+                Check(gradeRough.Grade == "C3", "Python mS (Idx 3) + Rough + density 3 should be C3.");
+
+                var gradeOverride = manager.QuerySeabedGradeGrid(new SeabedGradeGridQuery
+                {
+                    MinLatitude = overlap.Y + 0.04,
+                    MaxLatitude = overlap.Y + 0.06,
+                    MinLongitude = overlap.X + 0.04,
+                    MaxLongitude = overlap.X + 0.06,
+                    Columns = 1,
+                    Rows = 1,
+                    CellOverrides = new[]
+                    {
+                        new SeabedGradeCellOverride
+                        {
+                            Row = 0,
+                            Column = 0,
+                            ContactDensity = 2,
+                            Terrain = SeabedTerrain.Normal,
+                            SeabedMaterial = OperationalSeabedMaterial.Mud100
+                        }
+                    }
+                }).GetCell(0, 0);
+                Check(gradeOverride.Grade == "D2",
+                    "Python Idx 5 + Normal + density 2 override should be D2.");
+                Check(gradeOverride.SourceId == "OPERATOR_OVERRIDE"
+                    && gradeOverride.IsContactDensityOverride
+                    && gradeOverride.IsTerrainOverride
+                    && gradeOverride.IsSeabedOverride,
+                    "Cell override provenance flags are incomplete.");
 
                 // Outside domestic coverage, SHOM is used as the lower-priority fallback.
                 var gradeFallback = manager.QuerySeabedGradeGrid(new SeabedGradeGridQuery
@@ -207,7 +236,7 @@ namespace KoreaSedimentSmoke
                 var shomSandPath = Path.Combine(dir, "mock_shom_sand");
                 WriteShapefile(shomSandPath, "typelem", new[] { "NFS" }, new[] { shomSandOrigin });
                 var repositoryShomMapping = FindRepositoryFile(
-                    "examples", "shom.seabed.mapping.example.json");
+                    "config", "shom.seabed.mapping.json");
                 var shomSandState = manager.LoadSource(new DataSourceOption
                 {
                     Id = "SHOM_SAND_SMOKE",
@@ -272,11 +301,61 @@ namespace KoreaSedimentSmoke
                 Check(invalid.Status != SourceStatus.Ready,
                     "Projected coordinates must not be silently interpreted as WGS84");
 
-                Console.WriteLine("PASS: Korean/SHOM operational mapping floor 50/50, all 22 Korean deposit codes, grade fallback, native grid, no-data, case sensitivity and CRS rejection.");
+                Console.WriteLine("PASS: Python-aligned Korea/SHOM sediment mapping, VGG/SSP calculators, grade table, cell overrides, fallback, no-data and CRS rejection.");
             }
             finally
             {
                 Directory.Delete(dir, recursive: true);
+            }
+        }
+
+        private static void CheckPythonReferenceCalculators()
+        {
+            // marine_query.py: VGG_CUTOFF1=8.9742, VGG_CUTOFF2=14.3323.
+            Check(SeabedRoughnessCatalog.ClassifyVgg(8.9742) == SeabedTerrain.Flat,
+                "VGG cutoff1 itself must remain Flat.");
+            Check(SeabedRoughnessCatalog.ClassifyVgg(8.9742001) == SeabedTerrain.Normal,
+                "VGG value above cutoff1 must be Normal.");
+            Check(SeabedRoughnessCatalog.ClassifyVgg(14.3323) == SeabedTerrain.Normal,
+                "VGG cutoff2 itself must remain Normal.");
+            Check(SeabedRoughnessCatalog.ClassifyVgg(14.3323001) == SeabedTerrain.Rough,
+                "VGG value above cutoff2 must be Rough.");
+
+            // Python reference formula at T=10 C, S=35, Z=100 m => 1491.59 m/s.
+            Equal(1491.59, SoundSpeedCalculator.Calculate(10, 35, 100), "Python SSP sound-speed formula");
+
+            // Python SEDI_GRADE_TABLE:
+            // Flat   [A,B,B,C,D,B]
+            // Normal [B,B,C,C,D,C]
+            // Rough  [C,C,C,C,D,C]
+            var expectedLetters = new[,]
+            {
+                { 'A', 'B', 'B', 'C', 'D', 'B' },
+                { 'B', 'B', 'C', 'C', 'D', 'C' },
+                { 'C', 'C', 'C', 'C', 'D', 'C' }
+            };
+            var terrains = new[] { SeabedTerrain.Flat, SeabedTerrain.Normal, SeabedTerrain.Rough };
+            for (var terrainIndex = 0; terrainIndex < terrains.Length; terrainIndex++)
+            {
+                for (var materialIndex = 1; materialIndex <= 6; materialIndex++)
+                {
+                    var material = (OperationalSeabedMaterial)materialIndex;
+                    Check(SeabedGradeCatalog.TryResolveMaterial(
+                        material, out var seabed, out var mud, out var sand, out var burial, out _),
+                        "Operational material preset missing: " + material);
+
+                    for (var density = 1; density <= 3; density++)
+                    {
+                        Check(SeabedGradeCatalog.TryCalculate(
+                            seabed, mud, sand, burial, terrains[terrainIndex], density,
+                            out var grade, out _, out _),
+                            "Grade calculation failed for " + material);
+                        var expected = expectedLetters[terrainIndex, materialIndex - 1].ToString()
+                            + density.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        Check(grade == expected,
+                            $"Python grade table mismatch: {material}/{terrains[terrainIndex]}/D{density}, expected {expected}, got {grade}");
+                    }
+                }
             }
         }
 
