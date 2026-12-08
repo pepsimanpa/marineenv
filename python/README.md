@@ -72,7 +72,8 @@ integration.
 - `query(latitude, longitude, depth=None, when=None)`
 - `query_source(source_id, latitude, longitude, depth=None, when=None)`
 - `query_grid(...)`
-- `query_seabed_grade_grid(...)`
+- `analyze_area(...)` - 작전구역 평균 수심 / 평균 조류 / 평균 SSP + 운용자 override
+- `query_seabed_grade_grid(...)` - VGG terrain source 및 셀별 override 지원
 - `close()`
 
 `raw_manager` is available when an advanced caller needs direct access to the
@@ -92,6 +93,48 @@ When run from this repository, the examples automatically use
 python python\examples\01_initialize.py
 python python\examples\03_query_all_point.py
 python python\examples\08_query_seabed_grade_20km.py
+python python\examples\10_analyze_operation_area.py
+python python\examples\11_seabed_cell_override.py
 ```
 
 See `python/examples/README.md` for the complete list.
+
+
+## Python SDK 0.2.0 additions
+
+`analyze_area()` exposes the DLL's operation-area analysis API. Source ids are
+explicit; this API does not automatically merge KHOA/FES or KODC/WOA products.
+
+```python
+result = env.analyze_area(
+    min_latitude=34.0,
+    max_latitude=34.2,
+    min_longitude=128.0,
+    max_longitude=128.2,
+    bathymetry_source_id="ETOPO1",
+    current_source_id="KHOA_DAILY_CURRENT",
+    temperature_source_id="KODC_CT_9423",
+    salinity_source_id="KODC_SA_9423",
+)
+```
+
+Cell-level seabed-grade overrides are passed as normal Python dictionaries:
+
+```python
+result = env.query_seabed_grade_grid(
+    min_latitude=35.0,
+    max_latitude=35.01,
+    min_longitude=128.6,
+    max_longitude=128.61,
+    columns=1,
+    rows=1,
+    terrain_source_id="VGG_ROUGHNESS",
+    cell_overrides=[{
+        "row": 0,
+        "column": 0,
+        "contact_density": 2,
+        "terrain": "Normal",
+        "seabed_material": "Mud100",
+    }],
+)
+```
