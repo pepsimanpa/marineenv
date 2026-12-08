@@ -93,15 +93,20 @@ def load_types(dll_path: str | os.PathLike[str] | None = None) -> dict[str, Any]
     from MarineEnvironment import MarineEnvironmentManager
     from MarineEnvironment.Configuration import DataSourceOption
     from MarineEnvironment.Models import (
+        AreaEnvironmentOverrides,
+        AreaEnvironmentQuery,
         CurrentConstituentMode,
         DataSourceFormat,
         EnvironmentQuery,
         EnvironmentType,
         GridQuery,
         GridResolutionMode,
+        OperationalSeabedMaterial,
+        SeabedGradeCellOverride,
         SeabedGradeGridMode,
         SeabedGradeGridQuery,
         SeabedTerrain,
+        SoundSpeedProfilePoint,
         VerticalConvention,
     )
 
@@ -109,15 +114,20 @@ def load_types(dll_path: str | os.PathLike[str] | None = None) -> dict[str, Any]
     _types = {
         "MarineEnvironmentManager": MarineEnvironmentManager,
         "DataSourceOption": DataSourceOption,
+        "AreaEnvironmentOverrides": AreaEnvironmentOverrides,
+        "AreaEnvironmentQuery": AreaEnvironmentQuery,
         "CurrentConstituentMode": CurrentConstituentMode,
         "DataSourceFormat": DataSourceFormat,
         "EnvironmentQuery": EnvironmentQuery,
         "EnvironmentType": EnvironmentType,
         "GridQuery": GridQuery,
         "GridResolutionMode": GridResolutionMode,
+        "OperationalSeabedMaterial": OperationalSeabedMaterial,
+        "SeabedGradeCellOverride": SeabedGradeCellOverride,
         "SeabedGradeGridMode": SeabedGradeGridMode,
         "SeabedGradeGridQuery": SeabedGradeGridQuery,
         "SeabedTerrain": SeabedTerrain,
+        "SoundSpeedProfilePoint": SoundSpeedProfilePoint,
         "VerticalConvention": VerticalConvention,
     }
     return _types
