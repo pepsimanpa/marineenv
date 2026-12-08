@@ -92,6 +92,45 @@ namespace KhoaSeasonalSmoke
                 Ensure(grid.CurrentVectors != null && grid.CurrentVectors.Count == 1, "Expected exactly one site-level mean arrow");
                 Ensure(grid.CurrentVectors![0].SourceDate == null, "Mean vector must not claim one observation date");
 
+                // Operation-area average current must match the Python GUI convention:
+                // average U/V first, then derive speed and toward direction.
+                var area = manager.AnalyzeArea(new AreaEnvironmentQuery
+                {
+                    MinLatitude = 34.99,
+                    MaxLatitude = 35.01,
+                    MinLongitude = 128.99,
+                    MaxLongitude = 129.01,
+                    Width = 2,
+                    Height = 2,
+                    DateTime = new DateTime(2040, 9, 17),
+                    CurrentSourceId = "KHOA_TEST"
+                });
+                Ensure(area.AverageCurrent != null, "Area average current missing.");
+                Near(1.0 / 3.0, area.AverageCurrent!.EastwardVelocity, "area mean eastward");
+                Near(0.0, area.AverageCurrent.NorthwardVelocity, "area mean northward");
+                Near(1.0 / 3.0, area.AverageCurrent.Speed, "area mean speed");
+                Near(90.0, area.AverageCurrent.Direction, "area mean direction");
+
+                var overriddenArea = manager.AnalyzeArea(new AreaEnvironmentQuery
+                {
+                    MinLatitude = 34.99,
+                    MaxLatitude = 35.01,
+                    MinLongitude = 128.99,
+                    MaxLongitude = 129.01,
+                    Width = 2,
+                    Height = 2,
+                    DateTime = new DateTime(2040, 9, 17),
+                    CurrentSourceId = "KHOA_TEST",
+                    Overrides = new AreaEnvironmentOverrides
+                    {
+                        CurrentSpeedMetersPerSecond = 2.0,
+                        CurrentDirectionDegrees = 225.0
+                    }
+                });
+                Ensure(overriddenArea.IsAverageCurrentOverride, "Current override flag missing.");
+                Near(2.0, overriddenArea.AverageCurrent!.Speed, "area current override speed");
+                Near(225.0, overriddenArea.AverageCurrent.Direction, "area current override direction");
+
                 var missing = manager.QuerySource("KHOA_TEST", new EnvironmentQuery
                 {
                     Latitude = 35,
@@ -100,7 +139,7 @@ namespace KhoaSeasonalSmoke
                 }).SourceValue;
                 Ensure(missing == null, "Out-of-window seasonal request should return NoData");
 
-                Console.WriteLine("PASS: cross-year seasonal vector mean, per-year selection, tie, year/time independence, New Year and leap-day handling, grid, NoData.");
+                Console.WriteLine("PASS: KHOA seasonal current plus Python-compatible operation-area vector mean and current override.");
             }
             finally
             {
