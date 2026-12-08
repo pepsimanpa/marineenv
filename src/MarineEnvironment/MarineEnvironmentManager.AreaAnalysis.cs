@@ -246,7 +246,7 @@ namespace MarineEnvironment
                         continue;
                     }
 
-                    var soundSpeed = CalculateSoundSpeed(t, s, positiveDepth);
+                    var soundSpeed = SoundSpeedCalculator.Calculate(t, s, positiveDepth);
                     if (double.IsNaN(soundSpeed) || double.IsInfinity(soundSpeed))
                         continue;
 
@@ -282,17 +282,6 @@ namespace MarineEnvironment
 
             result.Sort((a, b) => Math.Abs(a).CompareTo(Math.Abs(b)));
             return result;
-        }
-
-        private static double CalculateSoundSpeed(double temperatureCelsius, double salinity, double depthMeters)
-        {
-            var t = temperatureCelsius;
-            return 1449.2
-                + (4.6 * t)
-                - (0.055 * t * t)
-                + (0.00029 * t * t * t)
-                + ((1.34 - (0.01 * t)) * (salinity - 35.0))
-                + (0.016 * depthMeters);
         }
 
         private static GridQuery BuildAreaGridQuery(AreaEnvironmentQuery query, double? depth)
