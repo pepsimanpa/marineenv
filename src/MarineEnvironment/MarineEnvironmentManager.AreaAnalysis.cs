@@ -29,6 +29,7 @@ namespace MarineEnvironment
 
                 double? databaseAverageDepth = null;
                 var bathymetrySampleCount = 0;
+                bool[]? oceanMask = null;
                 AreaCurrentSummary? databaseAverageCurrent = null;
                 IReadOnlyList<SoundSpeedProfilePoint> fullMeanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
                 IReadOnlyList<SoundSpeedProfilePoint> databaseMeanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
@@ -43,6 +44,7 @@ namespace MarineEnvironment
 
                     var grid = source.QueryGrid(BuildAreaGridQuery(query, null));
                     databaseAverageDepth = CalculateAverageDepth(grid, out bathymetrySampleCount);
+                    oceanMask = BuildOceanMask(grid);
                 }
 
                 if (!string.IsNullOrWhiteSpace(query.CurrentSourceId))
@@ -54,7 +56,7 @@ namespace MarineEnvironment
                             nameof(query));
 
                     var grid = source.QueryGrid(BuildAreaGridQuery(query, null));
-                    databaseAverageCurrent = CalculateAverageCurrent(grid);
+                    databaseAverageCurrent = CalculateAverageCurrent(grid, oceanMask);
                 }
 
                 if (!string.IsNullOrWhiteSpace(query.TemperatureSourceId)
@@ -76,7 +78,8 @@ namespace MarineEnvironment
                         query,
                         temperature,
                         salinity,
-                        null);
+                        null,
+                        oceanMask);
                     databaseMeanSoundSpeedProfile = TrimSoundSpeedProfile(
                         fullMeanSoundSpeedProfile,
                         databaseAverageDepth);
@@ -189,7 +192,8 @@ namespace MarineEnvironment
             AreaEnvironmentQuery query,
             IEnvironmentDataSource temperature,
             IEnvironmentDataSource salinity,
-            double? averageDepthMeters)
+            double? averageDepthMeters,
+            bool[]? oceanMask)
         {
             if (!(temperature is IDepthAxisDataSource temperatureDepthSource))
                 throw new InvalidOperationException(
@@ -220,8 +224,15 @@ namespace MarineEnvironment
 
                 var sum = 0.0;
                 var count = 0;
+                if (oceanMask != null && oceanMask.Length != temperatureGrid.Values.Length)
+                    throw new InvalidOperationException(
+                        "Bathymetry ocean mask and temperature/salinity area grids have different raster lengths.");
+
                 for (var i = 0; i < temperatureGrid.Values.Length; i++)
                 {
+                    if (oceanMask != null && !oceanMask[i])
+                        continue;
+
                     var temperatureValue = temperatureGrid.Values[i];
                     var salinityValue = salinityGrid.Values[i];
                     if (!temperatureValue.HasValue || !salinityValue.HasValue)
@@ -301,6 +312,31 @@ namespace MarineEnvironment
             };
         }
 
+        private static bool[] BuildOceanMask(GridResult grid)
+        {
+            if (grid.Type != EnvironmentType.Bathymetry)
+                throw new ArgumentException("Ocean-mask calculation requires a Bathymetry grid.", nameof(grid));
+
+            var convention = ReadVerticalConvention(grid.Metadata);
+            if (convention == VerticalConvention.Unspecified)
+                throw new InvalidOperationException(
+                    $"Bathymetry source '{grid.SourceId}' must declare verticalConvention for ocean masking.");
+
+            var mask = new bool[grid.Values.Length];
+            for (var i = 0; i < grid.Values.Length; i++)
+            {
+                var raw = grid.Values[i];
+                if (!raw.HasValue || double.IsNaN(raw.Value) || double.IsInfinity(raw.Value))
+                    continue;
+
+                var depth = convention == VerticalConvention.ElevationPositiveUp
+                    ? -raw.Value
+                    : raw.Value;
+                mask[i] = depth > 0.0 && !double.IsNaN(depth) && !double.IsInfinity(depth);
+            }
+            return mask;
+        }
+
         private static double? CalculateAverageDepth(GridResult grid, out int sampleCount)
         {
             sampleCount = 0;
@@ -333,7 +369,7 @@ namespace MarineEnvironment
             return sampleCount == 0 ? (double?)null : sum / sampleCount;
         }
 
-        private static AreaCurrentSummary? CalculateAverageCurrent(GridResult grid)
+        private static AreaCurrentSummary? CalculateAverageCurrent(GridResult grid, bool[]? oceanMask)
         {
             if (grid.Type != EnvironmentType.Current)
                 throw new ArgumentException("Average-current calculation requires a Current grid.", nameof(grid));
@@ -343,6 +379,9 @@ namespace MarineEnvironment
             if (grid.Directions.Length != grid.Values.Length)
                 throw new InvalidOperationException(
                     $"Current source '{grid.SourceId}' returned mismatched speed/direction raster lengths.");
+            if (oceanMask != null && oceanMask.Length != grid.Values.Length)
+                throw new InvalidOperationException(
+                    "Bathymetry ocean mask and current area grid have different raster lengths.");
 
             var eastwardSum = 0.0;
             var northwardSum = 0.0;
@@ -350,6 +389,9 @@ namespace MarineEnvironment
 
             for (var i = 0; i < grid.Values.Length; i++)
             {
+                if (oceanMask != null && !oceanMask[i])
+                    continue;
+
                 var speedValue = grid.Values[i];
                 var directionValue = grid.Directions[i];
                 if (!speedValue.HasValue || !directionValue.HasValue)
