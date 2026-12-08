@@ -30,6 +30,7 @@ namespace MarineEnvironment
                 double? databaseAverageDepth = null;
                 var bathymetrySampleCount = 0;
                 AreaCurrentSummary? databaseAverageCurrent = null;
+                IReadOnlyList<SoundSpeedProfilePoint> fullMeanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
                 IReadOnlyList<SoundSpeedProfilePoint> databaseMeanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
 
                 if (!string.IsNullOrWhiteSpace(query.BathymetrySourceId))
@@ -71,13 +72,13 @@ namespace MarineEnvironment
                             $"Area salinity source '{query.SalinitySourceId}' is {salinity.Type}, not Salinity.",
                             nameof(query));
 
-                    var fullProfile = CalculateMeanSoundSpeedProfile(
+                    fullMeanSoundSpeedProfile = CalculateMeanSoundSpeedProfile(
                         query,
                         temperature,
                         salinity,
                         null);
                     databaseMeanSoundSpeedProfile = TrimSoundSpeedProfile(
-                        fullProfile,
+                        fullMeanSoundSpeedProfile,
                         databaseAverageDepth);
                 }
 
@@ -90,13 +91,11 @@ namespace MarineEnvironment
                 {
                     effectiveProfile = NormalizeOverrideProfile(overrides.MeanSoundSpeedProfile);
                 }
-                else if (!string.IsNullOrWhiteSpace(query.TemperatureSourceId)
-                    && !string.IsNullOrWhiteSpace(query.SalinitySourceId))
+                else if (fullMeanSoundSpeedProfile.Count > 0)
                 {
-                    var temperature = GetReadySource(query.TemperatureSourceId!);
-                    var salinity = GetReadySource(query.SalinitySourceId!);
-                    var fullProfile = CalculateMeanSoundSpeedProfile(query, temperature, salinity, null);
-                    effectiveProfile = TrimSoundSpeedProfile(fullProfile, effectiveAverageDepth);
+                    effectiveProfile = TrimSoundSpeedProfile(
+                        fullMeanSoundSpeedProfile,
+                        effectiveAverageDepth);
                 }
                 else
                 {
