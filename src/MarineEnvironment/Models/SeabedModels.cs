@@ -130,7 +130,14 @@ namespace MarineEnvironment.Models
             D(32, "NFASi", "Silty clay", ShomSedimentClass.Clay, 170,180,255),
             D(33, "NFA", "Clay", ShomSedimentClass.Clay, 200,200,255),
             D(34, "NFNoP", "Polymetallic nodules", ShomSedimentClass.PolymetallicNodules, 255,190,232),
-            D(35, "NFCo", "Coral", ShomSedimentClass.Coral, 255,115,223)
+            D(35, "NFCo", "Coral", ShomSedimentClass.Coral, 255,115,223),
+
+            // These codes are present in the Python operational mapping but their
+            // source legend names are not defined in this catalog. Preserve the raw
+            // code instead of dropping the polygon; configured operational mapping
+            // supplies the project classification.
+            D(36, "NFSGVg", "NFSGVg", ShomSedimentClass.Unknown, 200,200,200),
+            D(37, "NFSA", "NFSA", ShomSedimentClass.Unknown, 200,200,200)
         };
 
         private static readonly Dictionary<string, ShomSedimentDefinition> ByCode = BuildByCode();
