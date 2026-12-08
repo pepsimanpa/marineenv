@@ -17,7 +17,7 @@ namespace MarineEnvironment.Sources.Kodc
     /// variable itself is invalid. In that case only the first 37-value climatology cycle is used;
     /// the requested calendar year is intentionally ignored and month/day selects the climatology slot.
     /// </summary>
-    internal sealed class KodcClimatologyDataSource : IEnvironmentDataSource
+    internal sealed class KodcClimatologyDataSource : IEnvironmentDataSource, IDepthAxisDataSource
     {
         private const int ClimatologySlotCount = 37;
         private const long MaxSourceNativeCells = 12_000_000;
@@ -70,6 +70,16 @@ namespace MarineEnvironment.Sources.Kodc
         public EnvironmentType Type => _option.Type;
         public SourceStatus Status { get; private set; } = SourceStatus.NotInitialized;
         public string? StatusMessage { get; private set; }
+
+        public IReadOnlyList<double> GetDepthLevels(DateTime? dateTime)
+        {
+            if (Status != SourceStatus.Ready)
+                throw new InvalidOperationException($"Source '{Id}' is not ready: {Status} - {StatusMessage}");
+
+            using var file = Open(_resolvedPath);
+            var context = BuildReadContext(file.Id);
+            return context.DepthAxis.Values.ToArray();
+        }
 
         public EnvironmentValue? Query(EnvironmentQuery query)
         {
