@@ -275,6 +275,55 @@ namespace KoreaSedimentSmoke
                 Check(shomSandGrade.Grade == "A1",
                     "NFS 50/50 + Flat + density 1 should produce A1, not NoData.");
 
+                // Representative SHOM codes must match Python SEDI_IDX_GLOBAL.
+                var shomRefPath = Path.Combine(dir, "mock_shom_python_reference");
+                var shomRefOrigins = new[]
+                {
+                    (X: 132.0, Y: 39.0),
+                    (X: 132.2, Y: 39.0),
+                    (X: 132.4, Y: 39.0),
+                    (X: 132.6, Y: 39.0),
+                    (X: 132.8, Y: 39.0),
+                    (X: 133.0, Y: 39.0)
+                };
+                WriteShapefile(
+                    shomRefPath,
+                    "typelem",
+                    new[] { "NFSGV", "NFVC", "NFSiA", "NFSA", "NFNoP", "NFCo" },
+                    shomRefOrigins);
+                var shomRefState = manager.LoadSource(new DataSourceOption
+                {
+                    Id = "SHOM_PYTHON_REFERENCE",
+                    Type = EnvironmentType.Seabed,
+                    Format = DataSourceFormat.ShomSeabed,
+                    Path = shomRefPath + ".shp",
+                    SeabedMappingPath = repositoryShomMapping,
+                    Priority = 20
+                });
+                Check(shomRefState.Status == SourceStatus.Ready,
+                    "SHOM Python-reference source initialization: " + shomRefState.Message);
+
+                CheckShomDerived(manager, "SHOM_PYTHON_REFERENCE", shomRefOrigins[0], 70, 30, 15, "NFSGV / Idx2");
+                CheckShomDerived(manager, "SHOM_PYTHON_REFERENCE", shomRefOrigins[1], 70, 30, 35, "NFVC / Idx3");
+                CheckShomDerived(manager, "SHOM_PYTHON_REFERENCE", shomRefOrigins[2], 80, 20, 65, "NFSiA / Idx4");
+                CheckShomDerived(manager, "SHOM_PYTHON_REFERENCE", shomRefOrigins[3], 100, 0, 85, "NFSA / Idx5");
+                var hard = manager.QuerySource("SHOM_PYTHON_REFERENCE", new EnvironmentQuery
+                {
+                    Longitude = shomRefOrigins[4].X + 0.05,
+                    Latitude = shomRefOrigins[4].Y + 0.05
+                });
+                var hardDerived = hard.DerivedValues.Select(x => x.Value).OfType<SeabedDerivedValue>().SingleOrDefault();
+                Check(hardDerived != null && hardDerived.Seabed == "암반",
+                    "NFNoP must map to Python hard-bottom Idx6.");
+
+                var nfco = manager.QuerySource("SHOM_PYTHON_REFERENCE", new EnvironmentQuery
+                {
+                    Longitude = shomRefOrigins[5].X + 0.05,
+                    Latitude = shomRefOrigins[5].Y + 0.05
+                });
+                Check(nfco.SourceValue != null && nfco.DerivedValues.Count == 0,
+                    "NFCo is not present in Python SEDI_IDX_GLOBAL and must remain unmapped.");
+
                 // Cell-size mode resolves dimensions inside the DLL.
                 var cellSizeGrid = manager.QuerySeabedGradeGrid(new SeabedGradeGridQuery
                 {
@@ -307,6 +356,27 @@ namespace KoreaSedimentSmoke
             {
                 Directory.Delete(dir, recursive: true);
             }
+        }
+
+        private static void CheckShomDerived(
+            MarineEnvironmentManager manager,
+            string sourceId,
+            (double X, double Y) origin,
+            double mud,
+            double sand,
+            double burial,
+            string label)
+        {
+            var result = manager.QuerySource(sourceId, new EnvironmentQuery
+            {
+                Longitude = origin.X + 0.05,
+                Latitude = origin.Y + 0.05
+            });
+            var derived = result.DerivedValues.Select(x => x.Value).OfType<SeabedDerivedValue>().SingleOrDefault();
+            Check(derived != null, label + " mapping missing.");
+            Equal(mud, derived!.MudPercent, label + " mud");
+            Equal(sand, derived.SandPercent, label + " sand");
+            Equal(burial, derived.BurialRatePercent, label + " burial");
         }
 
         private static void CheckPythonReferenceCalculators()
