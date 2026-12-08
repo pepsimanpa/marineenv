@@ -7,7 +7,7 @@
 ```text
 deliver/
 ├─ packages/
-│  └─ marineenvironment-0.1.0-py3-none-win_amd64.whl
+│  └─ marineenvironment-0.2.0-py3-none-win_amd64.whl
 ├─ config/
 │  ├─ marineenvironment.json
 │  └─ shom.seabed.mapping.json
@@ -21,6 +21,8 @@ deliver/
 │  ├─ 07_query_grid_current.py
 │  ├─ 08_query_seabed_grade_20km.py
 │  ├─ 09_source_lifecycle.py
+│  ├─ 10_analyze_operation_area.py
+│  ├─ 11_seabed_cell_override.py
 │  └─ _example_common.py
 ├─ db/
 │  └─ README.txt
@@ -53,7 +55,7 @@ dotnet --list-runtimes
 인터넷이 가능한 Python 개발 PC에서는 배포 폴더 루트에서 다음과 같이 설치합니다.
 
 ```powershell
-python -m pip install .\packages\marineenvironment-0.1.0-py3-none-win_amd64.whl
+python -m pip install .\packages\marineenvironment-0.2.0-py3-none-win_amd64.whl
 ```
 
 wheel의 의존성에 `pythonnet>=3.0,<4`가 선언되어 있으므로, 인터넷 접속이 가능하면 pip가 필요한 Python 패키지를 함께 설치합니다.
@@ -143,6 +145,17 @@ env.query_grid(
     height=...,
 )
 
+env.analyze_area(
+    min_latitude=...,
+    max_latitude=...,
+    min_longitude=...,
+    max_longitude=...,
+    bathymetry_source_id="ETOPO1",
+    current_source_id="KHOA_DAILY_CURRENT",
+    temperature_source_id="KODC_CT_9423",
+    salinity_source_id="KODC_SA_9423",
+)
+
 env.query_seabed_grade_grid(
     min_latitude=...,
     max_latitude=...,
@@ -152,6 +165,16 @@ env.query_seabed_grade_grid(
     cell_size_kilometers=2.0,
     contact_density=1,
     terrain="Flat",
+    terrain_source_id="VGG_ROUGHNESS",
+    cell_overrides=[
+        {
+            "row": 0,
+            "column": 0,
+            "contact_density": 2,
+            "terrain": "Normal",
+            "seabed_material": "Mud100",
+        }
+    ],
 )
 
 env.load_source(option)
@@ -178,6 +201,8 @@ python .\examples\06_query_grid_bathymetry.py
 python .\examples\07_query_grid_current.py
 python .\examples\08_query_seabed_grade_20km.py
 python .\examples\09_source_lifecycle.py
+python .\examples\10_analyze_operation_area.py
+python .\examples\11_seabed_cell_override.py
 ```
 
 예제는 별도 인자가 없으면 자동으로:
@@ -201,7 +226,30 @@ $env:MARINEENV_CONFIG="D:\MarineDB\marineenvironment.json"
 python .\examples\03_query_all_point.py
 ```
 
-## 8. 해류 값
+## 8. 작전구역 환경 분석
+
+`analyze_area()`는 지정 영역에서 평균 수심, 평균 조류 벡터, 평균 SSP를 산출합니다.
+소스는 자동 병합하지 않으므로 사용할 source id를 명시합니다.
+
+운용자 수정값이 필요한 경우 다음 인자를 사용할 수 있습니다.
+
+```python
+result = env.analyze_area(
+    min_latitude=34.0,
+    max_latitude=34.2,
+    min_longitude=128.0,
+    max_longitude=128.2,
+    current_source_id="KHOA_DAILY_CURRENT",
+    average_depth_override=120.0,
+    current_speed_override=1.2,
+    current_direction_override=225.0,
+    ssp_override=[(0.0, 1500.0), (50.0, 1492.0)],
+)
+```
+
+반환값에는 DB 계산값과 최종 적용값이 함께 포함되므로 override 적용 여부를 확인할 수 있습니다.
+
+## 9. 해류 값
 
 KHOA 해류 조회 예:
 
@@ -230,16 +278,18 @@ with MarineEnvironment() as env:
 
 KHOA의 `method`는 `CrossYearSeasonalVectorMean`이며, FES 조화분조 합성이 아니므로 `constituent_mode`과 `constituent_count`는 `None`이 정상입니다.
 
-## 9. 주의사항
+## 10. 주의사항
 
 - 수심 값은 원 데이터의 vertical convention을 그대로 유지합니다.
 - `ElevationPositiveUp` 데이터는 해저가 일반적으로 음수입니다.
 - `DepthPositiveDown` 데이터는 수심이 일반적으로 양수입니다.
 - 데이터소스의 실제 가용 범위를 벗어나면 결과가 없을 수 있습니다.
 - 해저등급 Grid는 셀 중심점 기준으로 해저저질 source를 조회합니다.
+- `terrain_source_id="VGG_ROUGHNESS"`를 지정하면 셀별 VGG 거침도가 적용됩니다.
+- `cell_overrides`는 해당 셀의 저질/거침도/접촉물 밀도를 운용자 값으로 덮어씁니다.
 - KOREA_SEDIMENT와 SHOM 등 여러 해저저질 source가 설정된 경우 해저등급 산출에서는 설정 priority 순으로 사용됩니다.
 
-## 10. 문제 확인
+## 11. 문제 확인
 
 초기화 상태 확인:
 
