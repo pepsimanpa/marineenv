@@ -15,9 +15,6 @@ namespace MarineEnvironment.Sources.Vgg
     /// </summary>
     internal sealed class VggRoughnessDataSource : IEnvironmentDataSource
     {
-        public const double FlatNormalCutoff = 8.9742;
-        public const double NormalRoughCutoff = 14.3323;
-
         private readonly NetCdfDataSource _inner;
 
         public VggRoughnessDataSource(DataSourceOption option, string resolvedPath)
@@ -36,7 +33,7 @@ namespace MarineEnvironment.Sources.Vgg
             if (raw == null || !TryToFiniteDouble(raw.Value, out var rawValue))
                 return null;
 
-            var terrain = Classify(rawValue);
+            var terrain = SeabedRoughnessCatalog.ClassifyVgg(rawValue);
             var metadata = CopyMetadata(raw.Metadata);
             AddClassificationMetadata(metadata, rawValue);
 
@@ -67,7 +64,7 @@ namespace MarineEnvironment.Sources.Vgg
                 if (!rawValue.HasValue || double.IsNaN(rawValue.Value) || double.IsInfinity(rawValue.Value))
                     continue;
 
-                var terrain = Classify(rawValue.Value);
+                var terrain = SeabedRoughnessCatalog.ClassifyVgg(rawValue.Value);
                 var numeric = ToNumeric(terrain);
                 values[i] = numeric;
                 labels[i] = terrain.ToString();
@@ -78,8 +75,8 @@ namespace MarineEnvironment.Sources.Vgg
             var metadata = CopyMetadata(raw.Metadata);
             metadata["classificationScheme"] = "VGG_SEABED_ROUGHNESS_V1";
             metadata["rawVariable"] = raw.Variable ?? "z";
-            metadata["flatNormalCutoff"] = FlatNormalCutoff;
-            metadata["normalRoughCutoff"] = NormalRoughCutoff;
+            metadata["flatNormalCutoff"] = SeabedRoughnessCatalog.FlatNormalCutoff;
+            metadata["normalRoughCutoff"] = SeabedRoughnessCatalog.NormalRoughCutoff;
             metadata["classes"] = "1=Flat,2=Normal,3=Rough";
 
             return new GridResult
@@ -102,15 +99,6 @@ namespace MarineEnvironment.Sources.Vgg
         }
 
         public void Dispose() => _inner.Dispose();
-
-        public static SeabedTerrain Classify(double rawValue)
-        {
-            if (rawValue > NormalRoughCutoff)
-                return SeabedTerrain.Rough;
-            if (rawValue > FlatNormalCutoff)
-                return SeabedTerrain.Normal;
-            return SeabedTerrain.Flat;
-        }
 
         private static double ToNumeric(SeabedTerrain terrain)
         {
@@ -148,8 +136,8 @@ namespace MarineEnvironment.Sources.Vgg
         {
             metadata["classificationScheme"] = "VGG_SEABED_ROUGHNESS_V1";
             metadata["rawValue"] = rawValue;
-            metadata["flatNormalCutoff"] = FlatNormalCutoff;
-            metadata["normalRoughCutoff"] = NormalRoughCutoff;
+            metadata["flatNormalCutoff"] = SeabedRoughnessCatalog.FlatNormalCutoff;
+            metadata["normalRoughCutoff"] = SeabedRoughnessCatalog.NormalRoughCutoff;
         }
     }
 }
