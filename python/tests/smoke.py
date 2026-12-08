@@ -3,9 +3,56 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from marineenvironment import MarineEnvironment
+from marineenvironment.validation import load_legacy_results
+
+
+def _check_legacy_result_parser() -> None:
+    with TemporaryDirectory(prefix="marineenv-legacy-parser-") as temp_dir:
+        root = Path(temp_dir)
+        (root / "avg_current.csv").write_text(
+            "u_mean,v_mean\n0.30000,0.40000\n",
+            encoding="utf-8",
+        )
+        (root / "avg_ssp.csv").write_text(
+            "# avg_depth_m,123.400\n"
+            "depth_m,sound_speed_m_per_s\n"
+            "0,1500\n"
+            "50,1490\n",
+            encoding="utf-8",
+        )
+        (root / "seafloor_grade.csv").write_text(
+            "lon_min,lon_max,lat_min,lat_max,nx,ny\n"
+            "128.1,128.3,35.1,35.2,3,2\n"
+            "128.1,128.2,128.3\n"
+            "35.2,35.1\n"
+            "A1,B1,C1\n"
+            "A2,B2,Land\n",
+            encoding="utf-8",
+        )
+
+        legacy = load_legacy_results(root)
+        assert legacy.average_depth_meters == 123.4
+        assert abs(legacy.current_speed - 0.5) < 1e-12
+        assert legacy.grid.columns == 3
+        assert legacy.grid.rows == 2
+        assert legacy.grid.grades[0][0] == "A1"
+
+        center = legacy.grid.area_bounds
+        assert abs(center["min_latitude"] - 35.1) < 1e-12
+        assert abs(center["max_latitude"] - 35.2) < 1e-12
+        assert abs(center["min_longitude"] - 128.1) < 1e-12
+        assert abs(center["max_longitude"] - 128.3) < 1e-12
+
+        edges = legacy.grid.grade_bounds
+        assert abs(edges["min_latitude"] - 35.05) < 1e-12
+        assert abs(edges["max_latitude"] - 35.25) < 1e-12
+        assert abs(edges["min_longitude"] - 128.05) < 1e-12
+        assert abs(edges["max_longitude"] - 128.35) < 1e-12
 
 
 def main() -> None:
+    _check_legacy_result_parser()
+
     with MarineEnvironment() as env:
         sources = env.get_sources()
         assert sources == [], f"Expected no sources before initialization, got: {sources}"
@@ -161,7 +208,7 @@ def main() -> None:
 
     print(
         "PASS: Python.NET loaded MarineEnvironment.dll, Query() converted results, "
-        "AnalyzeArea/cell overrides worked, and source lifecycle APIs worked through the Python wrapper."
+        "AnalyzeArea/cell overrides and legacy-result parsing worked, and source lifecycle APIs worked through the Python wrapper."
     )
 
 
