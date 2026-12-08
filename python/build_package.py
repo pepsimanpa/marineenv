@@ -21,7 +21,7 @@ CONFIG_DIR = REPO_ROOT / "config"
 DELIVER_DIR = REPO_ROOT / "deliver"
 
 DIST_NAME = "marineenvironment"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 WHEEL_TAG = "py3-none-win_amd64"
 DIST_INFO = f"{DIST_NAME}-{VERSION}.dist-info"
 

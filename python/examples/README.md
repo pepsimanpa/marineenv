@@ -43,5 +43,7 @@ python python\examples\03_query_all_point.py
 - `07_query_grid_current.py` - QueryGrid: KHOA 해류 영역/벡터 조회
 - `08_query_seabed_grade_20km.py` - QuerySeabedGradeGrid: 약 20 km x 20 km 해저등급 산출
 - `09_source_lifecycle.py` - LoadSource / ReloadSource / UnloadSource
+- `10_analyze_operation_area.py` - AnalyzeArea: 작전구역 평균 수심/조류/SSP
+- `11_seabed_cell_override.py` - 셀별 저질/거침도/접촉물 밀도 override
 
 `with MarineEnvironment() as env:` 블록이 끝나면 Dispose가 자동 호출됩니다.
