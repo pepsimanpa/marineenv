@@ -67,6 +67,9 @@ namespace MarineEnvironment.Models
 
         public AreaCurrentSummary? AverageCurrent { get; init; }
 
+        public string? TemperatureSourceId { get; init; }
+        public string? SalinitySourceId { get; init; }
+
         /// <summary>Populated by mean-SSP analysis when temperature/salinity sources are supplied.</summary>
         public IReadOnlyList<SoundSpeedProfilePoint> MeanSoundSpeedProfile { get; init; }
             = Array.Empty<SoundSpeedProfilePoint>();
