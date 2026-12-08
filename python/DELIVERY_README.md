@@ -23,6 +23,7 @@ deliver/
 │  ├─ 09_source_lifecycle.py
 │  ├─ 10_analyze_operation_area.py
 │  ├─ 11_seabed_cell_override.py
+│  ├─ 12_compare_legacy_results.py
 │  └─ _example_common.py
 ├─ db/
 │  └─ README.txt
@@ -203,6 +204,7 @@ python .\examples\08_query_seabed_grade_20km.py
 python .\examples\09_source_lifecycle.py
 python .\examples\10_analyze_operation_area.py
 python .\examples\11_seabed_cell_override.py
+python .\examples\12_compare_legacy_results.py "D:\\legacy-results" --when 2026-09-17T12:00:00
 ```
 
 예제는 별도 인자가 없으면 자동으로:
@@ -289,7 +291,26 @@ KHOA의 `method`는 `CrossYearSeasonalVectorMean`이며, FES 조화분조 합성
 - `cell_overrides`는 해당 셀의 저질/거침도/접촉물 밀도를 운용자 값으로 덮어씁니다.
 - KOREA_SEDIMENT와 SHOM 등 여러 해저저질 source가 설정된 경우 해저등급 산출에서는 설정 priority 순으로 사용됩니다.
 
-## 11. 문제 확인
+## 11. 기존 Python 결과 비교
+
+기존 Python GUI에서 저장한 결과 폴더에 `avg_ssp.csv`,
+`seafloor_grade.csv`가 있고, 유효 조류가 있었던 경우 `avg_current.csv`도 있습니다.
+
+```powershell
+python .\examples\12_compare_legacy_results.py `
+  "D:\\legacy-results" `
+  --config ".\config\marineenvironment.json" `
+  --when 2026-09-17T12:00:00
+```
+
+기본값은 국내 비교용 BADA/KHOA/KODC/VGG source id입니다. 다른 DB로
+분석했던 결과라면 각 `--*-source` 옵션을 실제 source id로 변경해야 합니다.
+DB 준비가 덜 된 경우 `--skip-grade`로 평균수심/조류/SSP부터 비교할 수 있습니다.
+
+비교 결과는 기본적으로 기존 결과 폴더의
+`dll_comparison_report.json`에 저장됩니다.
+
+## 12. 문제 확인
 
 초기화 상태 확인:
 
