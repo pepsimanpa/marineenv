@@ -7,6 +7,21 @@ namespace MarineEnvironment.Models
     /// Requests representative environmental values for a rectangular operation area.
     /// Source ids are explicit so callers control which configured database/product is used.
     /// </summary>
+    public sealed class AreaEnvironmentOverrides
+    {
+        public double? AverageDepthMeters { get; init; }
+
+        /// <summary>Operator-entered representative current speed in m/s.</summary>
+        public double? CurrentSpeedMetersPerSecond { get; init; }
+
+        /// <summary>Operator-entered "toward" direction, clockwise from true north.</summary>
+        public double? CurrentDirectionDegrees { get; init; }
+
+        /// <summary>Operator-entered representative SSP. Empty means use the DB-calculated profile.</summary>
+        public IReadOnlyList<SoundSpeedProfilePoint> MeanSoundSpeedProfile { get; init; }
+            = Array.Empty<SoundSpeedProfilePoint>();
+    }
+
     public sealed class AreaEnvironmentQuery
     {
         public double MinLatitude { get; init; }
@@ -31,6 +46,8 @@ namespace MarineEnvironment.Models
 
         /// <summary>Reserved for mean-SSP analysis.</summary>
         public string? SalinitySourceId { get; init; }
+
+        public AreaEnvironmentOverrides Overrides { get; init; } = new AreaEnvironmentOverrides();
     }
 
     /// <summary>
@@ -62,16 +79,25 @@ namespace MarineEnvironment.Models
         public DateTime? DateTime { get; init; }
 
         public string? BathymetrySourceId { get; init; }
+        public double? DatabaseAverageDepthMeters { get; init; }
         public double? AverageDepthMeters { get; init; }
         public int BathymetrySampleCount { get; init; }
+        public bool IsAverageDepthOverride { get; init; }
 
+        public AreaCurrentSummary? DatabaseAverageCurrent { get; init; }
         public AreaCurrentSummary? AverageCurrent { get; init; }
+        public bool IsAverageCurrentOverride { get; init; }
 
         public string? TemperatureSourceId { get; init; }
         public string? SalinitySourceId { get; init; }
 
-        /// <summary>Populated by mean-SSP analysis when temperature/salinity sources are supplied.</summary>
+        public IReadOnlyList<SoundSpeedProfilePoint> DatabaseMeanSoundSpeedProfile { get; init; }
+            = Array.Empty<SoundSpeedProfilePoint>();
+
+        /// <summary>Effective profile after operator override, when supplied.</summary>
         public IReadOnlyList<SoundSpeedProfilePoint> MeanSoundSpeedProfile { get; init; }
             = Array.Empty<SoundSpeedProfilePoint>();
+
+        public bool IsMeanSoundSpeedProfileOverride { get; init; }
     }
 }
