@@ -8,7 +8,7 @@ using MarineEnvironment.Native;
 
 namespace MarineEnvironment.Sources.NetCdf
 {
-    internal sealed class NetCdfDataSource : IEnvironmentDataSource
+    internal sealed class NetCdfDataSource : IEnvironmentDataSource, IDepthAxisDataSource
     {
         private const long MaxSourceNativeCells = 12_000_000;
         private readonly DataSourceOption _option;
@@ -38,6 +38,22 @@ namespace MarineEnvironment.Sources.NetCdf
         public EnvironmentType Type => _option.Type;
         public SourceStatus Status { get; private set; } = SourceStatus.NotInitialized;
         public string? StatusMessage { get; private set; }
+
+        public IReadOnlyList<double> GetDepthLevels(DateTime? dateTime)
+        {
+            if (Status != SourceStatus.Ready)
+                throw new InvalidOperationException($"Source '{Id}' is not ready: {Status} - {StatusMessage}");
+
+            var filePath = ResolveFile(dateTime ?? DateTime.Now);
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException($"NetCDF source file for '{Id}' was not found.", filePath);
+
+            using var file = Open(filePath);
+            var context = BuildReadContext(file.Id);
+            return context.DepthAxis.HasValue
+                ? context.DepthAxis.Value.Values.ToArray()
+                : Array.Empty<double>();
+        }
 
         public EnvironmentValue? Query(EnvironmentQuery query)
         {
