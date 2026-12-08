@@ -191,6 +191,21 @@
       }
     },
     {
+      "id": "VGG_ROUGHNESS",
+      "type": "SeabedRoughness",
+      "format": "VggRoughness",
+      "enabled": false,
+      "path": "../db/거침도/grl53425-sup-0004-supinfo.grd",
+      "variable": "z",
+      "latitudeVariable": "y",
+      "longitudeVariable": "x",
+      "metadata": {
+        "dataset": "VGG seafloor roughness",
+        "classification": "Flat <= 8.9742; Normal <= 14.3323; Rough > 14.3323",
+        "note": "Project classification matches the Python reference implementation."
+      }
+    },
+    {
       "id": "MARTIN2015_POROSITY",
       "type": "Porosity",
       "format": "NetCdf",
