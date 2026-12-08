@@ -95,6 +95,7 @@ python python\examples\03_query_all_point.py
 python python\examples\08_query_seabed_grade_20km.py
 python python\examples\10_analyze_operation_area.py
 python python\examples\11_seabed_cell_override.py
+python python\examples\12_compare_legacy_results.py "D:\\legacy-results" --when 2026-09-17T12:00:00
 ```
 
 See `python/examples/README.md` for the complete list.
@@ -138,3 +139,25 @@ result = env.query_seabed_grade_grid(
     }],
 )
 ```
+
+
+## Compare with the legacy Python GUI
+
+The legacy GUI writes `avg_current.csv`, `avg_ssp.csv`, and
+`seafloor_grade.csv`. Example 12 reads those files, reconstructs the saved
+grid coordinates, runs the current DLL against the same grid positions, and
+writes a JSON comparison report.
+
+```powershell
+python python\examples\12_compare_legacy_results.py `
+  "D:\\legacy-results" `
+  --config ".\config\marineenvironment.json" `
+  --when 2026-09-17T12:00:00
+```
+
+Domestic defaults are `BADA2024_BATHYMETRY`, `KHOA_DAILY_CURRENT`,
+`KODC_CT_9423`, `KODC_SA_9423`, and `VGG_ROUGHNESS`. Override those
+source ids when the legacy run used a different source-selection path.
+
+Use `--skip-grade` to compare average depth/current/SSP before the seabed
+sources or VGG runtime are ready.
