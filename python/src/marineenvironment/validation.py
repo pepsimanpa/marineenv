@@ -270,6 +270,7 @@ def compare_legacy_with_sdk(
     contact_density: int = 1,
     fallback_terrain: str = "Flat",
     ssp_depth_tolerance_meters: float = 0.1,
+    compare_grade: bool = True,
 ) -> dict[str, Any]:
     """Compare legacy CSV outputs with the current DLL through the Python SDK."""
     grid = legacy.grid
@@ -283,7 +284,7 @@ def compare_legacy_with_sdk(
         "current": current_source_id,
         "temperature": temperature_source_id,
         "salinity": salinity_source_id,
-        "terrain": terrain_source_id,
+        "terrain": terrain_source_id if compare_grade else None,
     }
     source_status = {}
     for role, source_id in requested_sources.items():
@@ -363,55 +364,56 @@ def compare_legacy_with_sdk(
     )
 
     grade_report = None
-    grade_bounds = grid.grade_bounds
-    grade = env.query_seabed_grade_grid(
-        **grade_bounds,
-        columns=grid.columns,
-        rows=grid.rows,
-        contact_density=contact_density,
-        terrain=fallback_terrain,
-        terrain_source_id=terrain_source_id,
-        when=when,
-    )
+    if compare_grade:
+        grade_bounds = grid.grade_bounds
+        grade = env.query_seabed_grade_grid(
+            **grade_bounds,
+            columns=grid.columns,
+            rows=grid.rows,
+            contact_density=contact_density,
+            terrain=fallback_terrain,
+            terrain_source_id=terrain_source_id,
+            when=when,
+        )
 
-    dll_matrix = [["Land" for _ in range(grid.columns)] for _ in range(grid.rows)]
-    for cell in grade["cells"]:
-        row = int(cell["row"])
-        column = int(cell["column"])
-        dll_matrix[row][column] = _normalize_grade(cell.get("grade"))
+        dll_matrix = [["Land" for _ in range(grid.columns)] for _ in range(grid.rows)]
+        for cell in grade["cells"]:
+            row = int(cell["row"])
+            column = int(cell["column"])
+            dll_matrix[row][column] = _normalize_grade(cell.get("grade"))
 
-    matched = 0
-    mismatches: list[dict[str, Any]] = []
-    for row in range(grid.rows):
-        for column in range(grid.columns):
-            legacy_grade = _normalize_grade(grid.grades[row][column])
-            dll_grade = _normalize_grade(dll_matrix[row][column])
-            if legacy_grade == dll_grade:
-                matched += 1
-            elif len(mismatches) < 50:
-                mismatches.append(
-                    {
-                        "row": row,
-                        "column": column,
-                        "latitude": grid.latitudes[row],
-                        "longitude": grid.longitudes[column],
-                        "legacy": legacy_grade,
-                        "dll": dll_grade,
-                    }
-                )
+        matched = 0
+        mismatches: list[dict[str, Any]] = []
+        for row in range(grid.rows):
+            for column in range(grid.columns):
+                legacy_grade = _normalize_grade(grid.grades[row][column])
+                dll_grade = _normalize_grade(dll_matrix[row][column])
+                if legacy_grade == dll_grade:
+                    matched += 1
+                elif len(mismatches) < 50:
+                    mismatches.append(
+                        {
+                            "row": row,
+                            "column": column,
+                            "latitude": grid.latitudes[row],
+                            "longitude": grid.longitudes[column],
+                            "legacy": legacy_grade,
+                            "dll": dll_grade,
+                        }
+                    )
 
-    total = grid.rows * grid.columns
-    grade_report = {
-        "rows": grid.rows,
-        "columns": grid.columns,
-        "matched_cells": matched,
-        "total_cells": total,
-        "match_percent": (100.0 * matched / total) if total else None,
-        "mismatch_count": total - matched,
-        "mismatch_examples": mismatches,
-        "dll_grade_count": grade.get("grade_count"),
-        "dll_no_data_count": grade.get("no_data_count"),
-    }
+        total = grid.rows * grid.columns
+        grade_report = {
+            "rows": grid.rows,
+            "columns": grid.columns,
+            "matched_cells": matched,
+            "total_cells": total,
+            "match_percent": (100.0 * matched / total) if total else None,
+            "mismatch_count": total - matched,
+            "mismatch_examples": mismatches,
+            "dll_grade_count": grade.get("grade_count"),
+            "dll_no_data_count": grade.get("no_data_count"),
+        }
 
     return {
         "source_status": source_status,
