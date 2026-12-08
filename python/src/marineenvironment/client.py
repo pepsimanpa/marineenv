@@ -288,6 +288,8 @@ class MarineEnvironment:
         cell_size_kilometers: float = 5.0,
         contact_density: int = 1,
         terrain: str = "Flat",
+        terrain_source_id: str | None = None,
+        cell_overrides: list[dict[str, Any]] | None = None,
         when: datetime | date | None = None,
     ) -> dict[str, Any]:
         self._ensure_open()
@@ -307,11 +309,153 @@ class MarineEnvironment:
             "ContactDensity": int(contact_density),
             "Terrain": _parse_enum(self._types["SeabedTerrain"], terrain),
         }
+        if terrain_source_id is not None:
+            values["TerrainSourceId"] = str(terrain_source_id)
+        if cell_overrides:
+            values["CellOverrides"] = self._seabed_grade_cell_overrides(cell_overrides)
         if when is not None:
             values["DateTime"] = _dotnet_datetime(when)
 
         _set(query, **values)
         return _to_python(self._manager.QuerySeabedGradeGrid(query))
+
+    def analyze_area(
+        self,
+        *,
+        min_latitude: float,
+        max_latitude: float,
+        min_longitude: float,
+        max_longitude: float,
+        bathymetry_source_id: str | None = None,
+        current_source_id: str | None = None,
+        temperature_source_id: str | None = None,
+        salinity_source_id: str | None = None,
+        width: int = 120,
+        height: int = 80,
+        when: datetime | date | None = None,
+        average_depth_override: float | None = None,
+        current_speed_override: float | None = None,
+        current_direction_override: float | None = None,
+        ssp_override: list[tuple[float, float] | dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Calculate representative depth/current/SSP values for one operation area.
+
+        Source ids are explicit.  The DLL does not automatically merge current or
+        temperature/salinity products here.  Override values are returned as the
+        effective values while DB-calculated values remain available separately.
+        """
+        self._ensure_open()
+
+        query = self._types["AreaEnvironmentQuery"]()
+        overrides = self._types["AreaEnvironmentOverrides"]()
+
+        override_values: dict[str, Any] = {}
+        if average_depth_override is not None:
+            override_values["AverageDepthMeters"] = float(average_depth_override)
+
+        has_current_speed = current_speed_override is not None
+        has_current_direction = current_direction_override is not None
+        if has_current_speed != has_current_direction:
+            raise ValueError(
+                "current_speed_override and current_direction_override must be supplied together"
+            )
+        if has_current_speed:
+            override_values["CurrentSpeedMetersPerSecond"] = float(current_speed_override)
+            override_values["CurrentDirectionDegrees"] = float(current_direction_override)
+
+        if ssp_override:
+            override_values["MeanSoundSpeedProfile"] = self._sound_speed_profile(ssp_override)
+
+        _set(overrides, **override_values)
+
+        values: dict[str, Any] = {
+            "MinLatitude": float(min_latitude),
+            "MaxLatitude": float(max_latitude),
+            "MinLongitude": float(min_longitude),
+            "MaxLongitude": float(max_longitude),
+            "Width": int(width),
+            "Height": int(height),
+            "Overrides": overrides,
+        }
+        if bathymetry_source_id is not None:
+            values["BathymetrySourceId"] = str(bathymetry_source_id)
+        if current_source_id is not None:
+            values["CurrentSourceId"] = str(current_source_id)
+        if temperature_source_id is not None:
+            values["TemperatureSourceId"] = str(temperature_source_id)
+        if salinity_source_id is not None:
+            values["SalinitySourceId"] = str(salinity_source_id)
+        if when is not None:
+            values["DateTime"] = _dotnet_datetime(when)
+
+        _set(query, **values)
+        return _to_python(self._manager.AnalyzeArea(query))
+
+    def _sound_speed_profile(
+        self,
+        points: list[tuple[float, float] | dict[str, Any]],
+    ) -> Any:
+        from System.Collections.Generic import List
+
+        point_type = self._types["SoundSpeedProfilePoint"]
+        result = List[point_type]()
+        for item in points:
+            if isinstance(item, dict):
+                depth = item.get("depth_meters", item.get("depth"))
+                speed = item.get(
+                    "sound_speed_meters_per_second",
+                    item.get("sound_speed", item.get("speed")),
+                )
+                if depth is None or speed is None:
+                    raise ValueError(
+                        "SSP dict items require depth/depth_meters and "
+                        "sound_speed/sound_speed_meters_per_second"
+                    )
+            else:
+                if len(item) != 2:
+                    raise ValueError("SSP tuple items must contain (depth_meters, sound_speed_m/s)")
+                depth, speed = item
+
+            result.Add(point_type(float(depth), float(speed)))
+
+        return result
+
+    def _seabed_grade_cell_overrides(
+        self,
+        overrides: list[dict[str, Any]],
+    ) -> Any:
+        from System.Collections.Generic import List
+
+        override_type = self._types["SeabedGradeCellOverride"]
+        result = List[override_type]()
+
+        for item in overrides:
+            if not isinstance(item, dict):
+                raise TypeError("each cell override must be a dict")
+            if "row" not in item or "column" not in item:
+                raise ValueError("each cell override requires row and column")
+
+            obj = override_type()
+            values: dict[str, Any] = {
+                "Row": int(item["row"]),
+                "Column": int(item["column"]),
+            }
+
+            if item.get("contact_density") is not None:
+                values["ContactDensity"] = int(item["contact_density"])
+            if item.get("terrain") is not None:
+                values["Terrain"] = _parse_enum(
+                    self._types["SeabedTerrain"], item["terrain"]
+                )
+            if item.get("seabed_material") is not None:
+                values["SeabedMaterial"] = _parse_enum(
+                    self._types["OperationalSeabedMaterial"],
+                    item["seabed_material"],
+                )
+
+            result.Add(_set(obj, **values))
+
+        return result
 
     def close(self) -> None:
         if not self._closed:
