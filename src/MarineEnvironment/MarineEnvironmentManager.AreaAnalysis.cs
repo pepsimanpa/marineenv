@@ -27,10 +27,10 @@ namespace MarineEnvironment
                 ValidateAreaEnvironmentQuery(query);
                 ThrowIfDisposed();
 
-                double? averageDepth = null;
+                double? databaseAverageDepth = null;
                 var bathymetrySampleCount = 0;
-                AreaCurrentSummary? averageCurrent = null;
-                IReadOnlyList<SoundSpeedProfilePoint> meanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
+                AreaCurrentSummary? databaseAverageCurrent = null;
+                IReadOnlyList<SoundSpeedProfilePoint> databaseMeanSoundSpeedProfile = Array.Empty<SoundSpeedProfilePoint>();
 
                 if (!string.IsNullOrWhiteSpace(query.BathymetrySourceId))
                 {
@@ -41,7 +41,7 @@ namespace MarineEnvironment
                             nameof(query));
 
                     var grid = source.QueryGrid(BuildAreaGridQuery(query, null));
-                    averageDepth = CalculateAverageDepth(grid, out bathymetrySampleCount);
+                    databaseAverageDepth = CalculateAverageDepth(grid, out bathymetrySampleCount);
                 }
 
                 if (!string.IsNullOrWhiteSpace(query.CurrentSourceId))
@@ -53,7 +53,7 @@ namespace MarineEnvironment
                             nameof(query));
 
                     var grid = source.QueryGrid(BuildAreaGridQuery(query, null));
-                    averageCurrent = CalculateAverageCurrent(grid);
+                    databaseAverageCurrent = CalculateAverageCurrent(grid);
                 }
 
                 if (!string.IsNullOrWhiteSpace(query.TemperatureSourceId)
@@ -71,11 +71,36 @@ namespace MarineEnvironment
                             $"Area salinity source '{query.SalinitySourceId}' is {salinity.Type}, not Salinity.",
                             nameof(query));
 
-                    meanSoundSpeedProfile = CalculateMeanSoundSpeedProfile(
+                    var fullProfile = CalculateMeanSoundSpeedProfile(
                         query,
                         temperature,
                         salinity,
-                        averageDepth);
+                        null);
+                    databaseMeanSoundSpeedProfile = TrimSoundSpeedProfile(
+                        fullProfile,
+                        databaseAverageDepth);
+                }
+
+                var overrides = query.Overrides ?? new AreaEnvironmentOverrides();
+                var effectiveAverageDepth = overrides.AverageDepthMeters ?? databaseAverageDepth;
+                var effectiveAverageCurrent = BuildCurrentOverride(overrides) ?? databaseAverageCurrent;
+
+                IReadOnlyList<SoundSpeedProfilePoint> effectiveProfile;
+                if (overrides.MeanSoundSpeedProfile != null && overrides.MeanSoundSpeedProfile.Count > 0)
+                {
+                    effectiveProfile = NormalizeOverrideProfile(overrides.MeanSoundSpeedProfile);
+                }
+                else if (!string.IsNullOrWhiteSpace(query.TemperatureSourceId)
+                    && !string.IsNullOrWhiteSpace(query.SalinitySourceId))
+                {
+                    var temperature = GetReadySource(query.TemperatureSourceId!);
+                    var salinity = GetReadySource(query.SalinitySourceId!);
+                    var fullProfile = CalculateMeanSoundSpeedProfile(query, temperature, salinity, null);
+                    effectiveProfile = TrimSoundSpeedProfile(fullProfile, effectiveAverageDepth);
+                }
+                else
+                {
+                    effectiveProfile = Array.Empty<SoundSpeedProfilePoint>();
                 }
 
                 return new AreaEnvironmentResult
@@ -86,14 +111,79 @@ namespace MarineEnvironment
                     MaxLongitude = query.MaxLongitude,
                     DateTime = query.DateTime,
                     BathymetrySourceId = query.BathymetrySourceId,
-                    AverageDepthMeters = averageDepth,
+                    DatabaseAverageDepthMeters = databaseAverageDepth,
+                    AverageDepthMeters = effectiveAverageDepth,
                     BathymetrySampleCount = bathymetrySampleCount,
-                    AverageCurrent = averageCurrent,
+                    IsAverageDepthOverride = overrides.AverageDepthMeters.HasValue,
+                    DatabaseAverageCurrent = databaseAverageCurrent,
+                    AverageCurrent = effectiveAverageCurrent,
+                    IsAverageCurrentOverride = overrides.CurrentSpeedMetersPerSecond.HasValue,
                     TemperatureSourceId = query.TemperatureSourceId,
                     SalinitySourceId = query.SalinitySourceId,
-                    MeanSoundSpeedProfile = meanSoundSpeedProfile
+                    DatabaseMeanSoundSpeedProfile = databaseMeanSoundSpeedProfile,
+                    MeanSoundSpeedProfile = effectiveProfile,
+                    IsMeanSoundSpeedProfileOverride = overrides.MeanSoundSpeedProfile != null
+                        && overrides.MeanSoundSpeedProfile.Count > 0
                 };
             }
+        }
+
+        private static AreaCurrentSummary? BuildCurrentOverride(AreaEnvironmentOverrides overrides)
+        {
+            if (!overrides.CurrentSpeedMetersPerSecond.HasValue)
+                return null;
+
+            var speed = overrides.CurrentSpeedMetersPerSecond.Value;
+            var direction = overrides.CurrentDirectionDegrees!.Value;
+            var radians = direction * Math.PI / 180.0;
+            return new AreaCurrentSummary
+            {
+                SourceId = "OPERATOR_OVERRIDE",
+                EastwardVelocity = speed * Math.Sin(radians),
+                NorthwardVelocity = speed * Math.Cos(radians),
+                Speed = speed,
+                Direction = ((direction % 360.0) + 360.0) % 360.0,
+                SampleCount = 0
+            };
+        }
+
+        private static IReadOnlyList<SoundSpeedProfilePoint> NormalizeOverrideProfile(
+            IReadOnlyList<SoundSpeedProfilePoint> profile)
+        {
+            var result = new List<SoundSpeedProfilePoint>(profile.Count);
+            foreach (var point in profile)
+            {
+                if (point.DepthMeters < 0
+                    || double.IsNaN(point.DepthMeters)
+                    || double.IsInfinity(point.DepthMeters)
+                    || point.SoundSpeedMetersPerSecond <= 0
+                    || double.IsNaN(point.SoundSpeedMetersPerSecond)
+                    || double.IsInfinity(point.SoundSpeedMetersPerSecond))
+                {
+                    throw new ArgumentException("Operator SSP override contains an invalid depth or sound-speed value.");
+                }
+
+                result.Add(point);
+            }
+
+            result.Sort((a, b) => a.DepthMeters.CompareTo(b.DepthMeters));
+            return result;
+        }
+
+        private static IReadOnlyList<SoundSpeedProfilePoint> TrimSoundSpeedProfile(
+            IReadOnlyList<SoundSpeedProfilePoint> profile,
+            double? maximumDepthMeters)
+        {
+            if (!maximumDepthMeters.HasValue)
+                return profile;
+
+            var result = new List<SoundSpeedProfilePoint>();
+            foreach (var point in profile)
+            {
+                if (point.DepthMeters <= maximumDepthMeters.Value)
+                    result.Add(point);
+            }
+            return result;
         }
 
         private static IReadOnlyList<SoundSpeedProfilePoint> CalculateMeanSoundSpeedProfile(
@@ -333,6 +423,35 @@ namespace MarineEnvironment
             var cellCount = (long)query.Width * query.Height;
             if (cellCount > 1_000_000)
                 throw new ArgumentOutOfRangeException(nameof(query), "Area analysis is limited to 1,000,000 raster cells.");
+
+            var overrides = query.Overrides ?? new AreaEnvironmentOverrides();
+            if (overrides.AverageDepthMeters.HasValue
+                && (overrides.AverageDepthMeters.Value <= 0
+                    || double.IsNaN(overrides.AverageDepthMeters.Value)
+                    || double.IsInfinity(overrides.AverageDepthMeters.Value)))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(query.Overrides),
+                    "AverageDepthMeters override must be a positive finite value.");
+            }
+
+            var hasCurrentSpeedOverride = overrides.CurrentSpeedMetersPerSecond.HasValue;
+            var hasCurrentDirectionOverride = overrides.CurrentDirectionDegrees.HasValue;
+            if (hasCurrentSpeedOverride != hasCurrentDirectionOverride)
+                throw new ArgumentException(
+                    "Current speed and direction overrides must be supplied together.",
+                    nameof(query.Overrides));
+            if (hasCurrentSpeedOverride
+                && (overrides.CurrentSpeedMetersPerSecond!.Value < 0
+                    || double.IsNaN(overrides.CurrentSpeedMetersPerSecond.Value)
+                    || double.IsInfinity(overrides.CurrentSpeedMetersPerSecond.Value)
+                    || double.IsNaN(overrides.CurrentDirectionDegrees!.Value)
+                    || double.IsInfinity(overrides.CurrentDirectionDegrees.Value)))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(query.Overrides),
+                    "Current override must contain a non-negative finite speed and finite direction.");
+            }
 
             var hasTemperature = !string.IsNullOrWhiteSpace(query.TemperatureSourceId);
             var hasSalinity = !string.IsNullOrWhiteSpace(query.SalinitySourceId);
